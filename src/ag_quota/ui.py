@@ -1,8 +1,7 @@
-"""Janela popup GTK 3 (dark glass) para visualização de 20+ contas Antigravity."""
+"""Duas UIs distintas (Popup compacto + Janela redimensionável) conforme DESIGN_V2.md."""
 
 from __future__ import annotations
 
-import os
 import subprocess
 import time
 from datetime import datetime
@@ -12,9 +11,10 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 import gi
 
 gi.require_version("Gtk", "3.0")
+gi.require_version("Gdk", "3.0")
 from gi.repository import Gdk, GLib, Gtk, Pango  # noqa: E402
 
-from . import autostart, constants, store, tray
+from . import autostart, charts, constants, store, themes, tray, updater
 
 INTERVAL_OPTIONS = (
     (60, "1 min"),
@@ -27,13 +27,62 @@ SORT_OPTIONS = (
     ("best_quota", "Mais cota livre"),
     ("gemini_5h", "Gemini 5h"),
     ("claude_gpt_5h", "Claude / GPT 5h"),
-    ("next_reset", "Reset mais próximo"),
-    ("email", "E-mail A–Z"),
+    ("reset_5h", "Reset 5h mais proximo"),
+    ("reset_weekly", "Reset semanal mais proximo"),
+    ("next_reset", "Reset mais proximo (geral)"),
+    ("email", "Nome (A-Z)"),
 )
 
+MODE_OPTIONS = (
+    ("light", "Claro"),
+    ("dark", "Escuro"),
+    ("system", "Seguir sistema"),
+)
 
-def format_reset_text(reset_iso: Optional[str]) -> str:
-    """Formata reset ISO 8601 como horário local + contagem regressiva curta."""
+FILTER_OPTIONS = (
+    ("all", "Todas"),
+    ("ok", "OK"),
+    ("cache", "Cache"),
+    ("no_quota", "Sem cota"),
+    ("relogin", "Relogar"),
+)
+
+_css_loaded = False
+
+
+def ensure_css_loaded() -> None:
+    global _css_loaded
+    if _css_loaded:
+        return
+    css_path = Path(__file__).resolve().parent / "style.css"
+    if css_path.exists():
+        provider = Gtk.CssProvider()
+        provider.load_from_path(str(css_path))
+        screen = Gdk.Screen.get_default()
+        if screen is not None:
+            Gtk.StyleContext.add_provider_for_screen(
+                screen, provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
+            )
+    _css_loaded = True
+
+
+def format_reset_short(reset_iso: Optional[str]) -> str:
+    if not reset_iso:
+        return ""
+    ts = store.parse_iso_timestamp(reset_iso)
+    if ts is None:
+        return ""
+    diff = int(ts - time.time())
+    if diff <= 0:
+        return "agora"
+    if diff < 3600:
+        return f"{max(1, diff // 60)}m"
+    if diff < 86400:
+        return f"{diff // 3600}h{(diff % 3600) // 60:02d}"
+    return f"{diff // 86400}d{(diff % 86400) // 3600:02d}h"
+
+
+def format_reset_full(reset_iso: Optional[str]) -> str:
     if not reset_iso:
         return "Sem reset"
     ts = store.parse_iso_timestamp(reset_iso)
@@ -42,24 +91,10 @@ def format_reset_text(reset_iso: Optional[str]) -> str:
     now = time.time()
     diff = int(ts - now)
     local_dt = datetime.fromtimestamp(ts)
-    now_dt = datetime.fromtimestamp(now)
-    if local_dt.date() == now_dt.date():
-        clock = local_dt.strftime("%H:%M")
-    else:
-        clock = local_dt.strftime("%d/%m %H:%M")
-
+    clock = local_dt.strftime("%H:%M") if local_dt.date() == datetime.fromtimestamp(now).date() else local_dt.strftime("%d/%m %H:%M")
     if diff <= 0:
         return f"agora ({clock})"
-    if diff < 3600:
-        mins = max(1, diff // 60)
-        return f"em {mins}m ({clock})"
-    if diff < 86400:
-        hours = diff // 3600
-        mins = (diff % 3600) // 60
-        return f"em {hours}h{mins:02d} ({clock})"
-    days = diff // 86400
-    hours = (diff % 86400) // 3600
-    return f"em {days}d{hours:02d}h ({clock})"
+    return f"em {format_reset_short(reset_iso)} ({clock})"
 
 
 def format_short_time(iso_str: Optional[str]) -> str:
@@ -69,46 +104,550 @@ def format_short_time(iso_str: Optional[str]) -> str:
     if ts is None:
         return "N/D"
     dt = datetime.fromtimestamp(ts)
-    now = datetime.now()
-    if dt.date() == now.date():
-        return dt.strftime("%H:%M:%S")
-    return dt.strftime("%d/%m %H:%M")
+    return dt.strftime("%H:%M") if dt.date() == datetime.now().date() else dt.strftime("%d/%m %H:%M")
 
 
-def _bar_style_class(pct: Optional[float]) -> str:
-    if pct is None:
-        return "ag-bar-empty"
-    if pct >= 50.0:
-        return "ag-bar-high"
-    if pct >= 20.0:
-        return "ag-bar-mid"
-    return "ag-bar-low"
+def short_email_name(acc: Dict[str, Any]) -> str:
+    label = str(acc.get("label") or "").strip()
+    if label:
+        return label
+    email = str(acc.get("email") or "")
+    return email.split("@", 1)[0] if "@" in email else email
 
 
-def _status_badge(account: Dict[str, Any]) -> Tuple[str, str]:
-    status = account.get("status", "pending")
-    is_stale = bool(account.get("is_stale"))
+def short_plan_name(plan: Optional[str], tier: Optional[str] = None) -> str:
+    if not plan and not tier:
+        return ""
+    low = (plan or "").lower()
+    tlow = (tier or "").lower()
+    if "ultra" in low or "ultra" in tlow:
+        return "Ultra"
+    if "pro" in low or "g1-pro" in tlow:
+        return "Pro"
+    if "plus" in low or "g1-plus" in tlow:
+        return "Plus"
+    if "free" in low or "free-tier" in tlow:
+        return "Free"
+    if "starter" in low:
+        return "Starter"
+    if "standard" in low:
+        return "Std"
+    return (plan or tier or "").strip()[:12]
+
+
+def status_info(acc: Dict[str, Any]) -> Tuple[str, str, str]:
+    """Retorna (texto_curto, classe_texto, classe_chip)."""
+    status = acc.get("status", "pending")
+    is_stale = bool(acc.get("is_stale"))
     if status == "ok":
-        if account.get("data_source") == "fetchAvailableModels":
-            return ("Por modelo", "ag-chip-plan")
-        return ("OK", "ag-chip-ok")
+        if acc.get("data_source") == "fetchAvailableModels":
+            return ("Modelo", "ag-status-muted", "ag-chip-plan")
+        return ("OK", "ag-status-ok", "ag-chip-ok")
     if status == "needs_relogin":
-        return ("Relogar", "ag-chip-err")
+        return ("Relogar", "ag-status-crit", "ag-chip-err")
     if status == "no_quota":
-        return ("Sem cota", "ag-chip-warn")
+        return ("Sem cota", "ag-status-warn", "ag-chip-warn")
     if status == "rate_limited":
-        return ("429 · Cache" if is_stale else "Limite 429", "ag-chip-warn")
+        return ("429" if not is_stale else "Cache", "ag-status-warn", "ag-chip-warn")
     if status == "network_error":
-        return ("Offline · Cache" if is_stale else "Sem rede", "ag-chip-warn")
+        return ("Cache" if is_stale else "Offline", "ag-status-warn", "ag-chip-warn")
     if status == "location_unsupported":
-        return ("Região", "ag-chip-err")
+        return ("Regiao", "ag-status-crit", "ag-chip-err")
     if status == "pending":
-        return ("Coletando…", "ag-chip")
-    return ("Erro", "ag-chip-err")
+        return ("Coletando", "ag-status-muted", "ag-chip")
+    return ("Erro", "ag-status-crit", "ag-chip-err")
 
 
-class QuotaPopupWindow(Gtk.Window):
-    """Janela popup principal exibindo todas as contas cadastradas de uma vez."""
+def _extract_group_metrics(
+    group: Dict[str, Any],
+    *,
+    show_argon: bool = True,
+    compact: bool = True,
+    table_mode: bool = False,
+) -> List[Tuple[str, Optional[float], str, str]]:
+    """Extrai metricas (rotulo_curto, pct, reset_curto, tooltip) de um grupo."""
+    def _pack(slot_key: str, short_lbl: str, full_lbl: str) -> Tuple[str, Optional[float], str, str]:
+        win = group.get(slot_key)
+        if not isinstance(win, dict):
+            return (short_lbl, None, "", f"{full_lbl}: sem dados")
+        pct = win.get("remaining_pct")
+        pct_f = float(pct) if pct is not None else None
+        rst_iso = win.get("reset_time")
+        rst_s = format_reset_short(rst_iso)
+        tip = f"{full_lbl}: {charts.fmt_pct(pct_f)} | Reset: {format_reset_full(rst_iso)}"
+        return (short_lbl, pct_f, rst_s, tip)
+
+    items = [
+        _pack("window_5h", "5h", "5 horas"),
+        _pack("window_weekly", "Sem", "Semanal"),
+    ]
+    if show_argon and not table_mode and isinstance(group.get("argon_weekly"), dict):
+        items.append(_pack("argon_weekly", "Arg" if compact else "Argon", "Argon Semanal"))
+    return items
+
+
+def _earliest_reset_for_account(acc: Dict[str, Any]) -> str:
+    now = time.time()
+    best_ts: Optional[float] = None
+    best_iso: Optional[str] = None
+    for grp in (acc.get("groups") or {}).values():
+        for key in ("window_5h", "window_weekly", "argon_weekly"):
+            win = grp.get(key)
+            if isinstance(win, dict) and win.get("reset_time"):
+                ts = store.parse_iso_timestamp(win["reset_time"])
+                if ts is not None and ts > now and (best_ts is None or ts < best_ts):
+                    best_ts = ts
+                    best_iso = win["reset_time"]
+    return format_reset_short(best_iso)
+
+
+def _clear_box(container: Gtk.Container) -> None:
+    for child in container.get_children():
+        container.remove(child)
+
+
+def _make_icon_button(icon_name: str, tooltip: str, css_extra: str = "") -> Gtk.Button:
+    btn = Gtk.Button()
+    img = Gtk.Image.new_from_icon_name(icon_name, Gtk.IconSize.BUTTON)
+    btn.set_image(img)
+    btn.set_always_show_image(True)
+    ctx = btn.get_style_context()
+    ctx.add_class("ag-btn")
+    ctx.add_class("ag-btn-icon")
+    if css_extra:
+        ctx.add_class(css_extra)
+    btn.set_tooltip_text(tooltip)
+    btn.get_accessible().set_name(tooltip)
+    return btn
+
+
+def _make_chip(text: str, css_class: str = "") -> Gtk.Label:
+    lbl = Gtk.Label(label=text)
+    lbl.set_valign(Gtk.Align.CENTER)
+    lbl.set_halign(Gtk.Align.CENTER)
+    ctx = lbl.get_style_context()
+    ctx.add_class("ag-chip")
+    if css_class:
+        ctx.add_class(css_class)
+    return lbl
+
+
+def open_path_in_desktop(path: Path) -> None:
+    try:
+        subprocess.Popen(["xdg-open", str(path)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except OSError:
+        pass
+
+
+class CompactTrayPopup(Gtk.Window):
+    """UI 1: Popup compacto do system tray (460x600px, 7 a 11 contas sem rolar)."""
+
+    def __init__(
+        self,
+        *,
+        on_refresh: Callable[[], None],
+        on_refresh_one: Callable[[str], None],
+        on_open_main: Callable[[str], None],
+        on_add_account: Callable[[Optional[str]], None],
+        on_cycle_mode: Callable[[], None],
+        on_quit: Callable[[], None],
+        initial_settings: Dict[str, Any],
+        demo_mode: bool = False,
+    ):
+        super().__init__(type=Gtk.WindowType.TOPLEVEL)
+        self.on_refresh = on_refresh
+        self.on_refresh_one = on_refresh_one
+        self.on_open_main = on_open_main
+        self.on_add_account = on_add_account
+        self.on_cycle_mode = on_cycle_mode
+        self.on_quit = on_quit
+        self.demo_mode = demo_mode
+
+        self._settings = dict(initial_settings)
+        self._payload: Optional[Dict[str, Any]] = None
+        self._expanded: set[str] = set()
+        self._busy = False
+
+        self.set_title(constants.APP_NAME + (" (Demo Popup)" if demo_mode else " (Compacto)"))
+        self.set_default_size(460, 560)
+        self.set_resizable(False)
+        self.set_decorated(False)
+        self.set_skip_taskbar_hint(True)
+        self.set_skip_pager_hint(True)
+        self.set_type_hint(Gdk.WindowTypeHint.DIALOG)
+        self.set_icon(tray.render_tray_pixbuf("ok", 0.85, 64))
+        self.get_style_context().add_class("ag-popup")
+
+        self.connect("delete-event", lambda _w, _e: (self.hide(), True)[1])
+        self.connect("key-press-event", self._on_key_press)
+
+        self._build_ui()
+        GLib.timeout_add_seconds(30, self._on_tick)
+
+    def _build_ui(self) -> None:
+        root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+        root.get_style_context().add_class("ag-popup-root")
+        self.add(root)
+
+        header = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3)
+        header.get_style_context().add_class("ag-popup-header")
+
+        row1 = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        icon_img = Gtk.Image.new_from_pixbuf(tray.render_tray_pixbuf("ok", 0.85, 22))
+        row1.pack_start(icon_img, False, False, 0)
+
+        title = Gtk.Label(label="Antigravity Cotas", xalign=0)
+        title.get_style_context().add_class("ag-popup-title")
+        row1.pack_start(title, True, True, 0)
+
+        btn_hide = _make_icon_button("window-minimize-symbolic", "Recolher para a bandeja", "ag-btn-ghost")
+        btn_hide.connect("clicked", lambda _b: self.hide())
+        row1.pack_end(btn_hide, False, False, 0)
+
+        btn_expand = _make_icon_button("window-maximize-symbolic", "Abrir painel completo", "ag-btn-ghost")
+        btn_expand.connect("clicked", lambda _b: self._open_main_and_hide("accounts"))
+        row1.pack_end(btn_expand, False, False, 0)
+
+        self._refresh_btn = _make_icon_button("view-refresh-symbolic", "Atualizar cotas agora", "ag-btn-ghost")
+        self._refresh_btn.set_sensitive(not self.demo_mode)
+        self._refresh_btn.connect("clicked", lambda _b: self.on_refresh())
+        row1.pack_end(self._refresh_btn, False, False, 0)
+
+        self._mode_btn = _make_icon_button("weather-clear-night-symbolic", "Alternar modo: Sistema / Claro / Escuro", "ag-btn-ghost")
+        self._mode_btn.connect("clicked", lambda _b: self.on_cycle_mode())
+        row1.pack_end(self._mode_btn, False, False, 0)
+        header.pack_start(row1, False, False, 0)
+
+        row2 = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        self._summary_lbl = Gtk.Label(label="Carregando...", xalign=0)
+        self._summary_lbl.get_style_context().add_class("ag-popup-summary")
+        self._summary_lbl.set_ellipsize(Pango.EllipsizeMode.END)
+        row2.pack_start(self._summary_lbl, True, True, 0)
+
+        self._best_lbl = Gtk.Label(label="", xalign=1)
+        self._best_lbl.get_style_context().add_class("ag-popup-summary")
+        row2.pack_end(self._best_lbl, False, False, 0)
+        header.pack_start(row2, False, False, 0)
+        root.pack_start(header, False, False, 0)
+
+        self._col_header = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        self._col_header.get_style_context().add_class("ag-col-header")
+        root.pack_start(self._col_header, False, False, 0)
+
+        self._scroll = Gtk.ScrolledWindow()
+        self._scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        self._scroll.set_vexpand(True)
+        self._scroll.get_style_context().add_class("ag-scroll")
+        self._list_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+        self._scroll.add(self._list_box)
+        root.pack_start(self._scroll, True, True, 0)
+
+        footer = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        footer.get_style_context().add_class("ag-popup-footer")
+
+        btn_add = Gtk.Button(label="+ Conta")
+        btn_add.get_style_context().add_class("ag-btn")
+        btn_add.get_style_context().add_class("ag-btn-ghost")
+        btn_add.get_style_context().add_class("ag-btn-small")
+        btn_add.set_sensitive(not self.demo_mode)
+        btn_add.connect("clicked", lambda _b: (self.hide(), self.on_add_account(None)))
+        footer.pack_start(btn_add, False, False, 0)
+
+        btn_cfg = Gtk.Button(label="Configuracoes")
+        btn_cfg.get_style_context().add_class("ag-btn")
+        btn_cfg.get_style_context().add_class("ag-btn-ghost")
+        btn_cfg.get_style_context().add_class("ag-btn-small")
+        btn_cfg.connect("clicked", lambda _b: self._open_main_and_hide("settings"))
+        footer.pack_start(btn_cfg, False, False, 0)
+
+        btn_quit = Gtk.Button(label="Sair")
+        btn_quit.get_style_context().add_class("ag-btn")
+        btn_quit.get_style_context().add_class("ag-btn-ghost")
+        btn_quit.get_style_context().add_class("ag-btn-small")
+        btn_quit.connect("clicked", lambda _b: self.on_quit())
+        footer.pack_end(btn_quit, False, False, 0)
+
+        btn_panel = Gtk.Button(label="Painel completo")
+        btn_panel.get_style_context().add_class("ag-btn")
+        btn_panel.get_style_context().add_class("ag-link-btn")
+        btn_panel.connect("clicked", lambda _b: self._open_main_and_hide("accounts"))
+        footer.pack_end(btn_panel, False, False, 0)
+
+        root.pack_start(footer, False, False, 0)
+
+    def _open_main_and_hide(self, page: str) -> None:
+        self.hide()
+        self.on_open_main(page)
+
+    def _on_key_press(self, _w: Gtk.Widget, event: Gdk.EventKey) -> bool:
+        if event.keyval == Gdk.KEY_Escape:
+            self.hide()
+            return True
+        return False
+
+    def _on_tick(self) -> bool:
+        if self.get_visible() and self._payload:
+            self._render()
+        return True
+
+    def set_settings(self, settings: Dict[str, Any]) -> None:
+        self._settings = dict(settings)
+        if self._payload:
+            self._render()
+
+    def set_busy(self, busy: bool) -> None:
+        self._busy = busy
+        if not self.demo_mode:
+            self._refresh_btn.set_sensitive(not busy)
+        if self._payload:
+            self._update_summary()
+
+    def update_payload(self, payload: Dict[str, Any]) -> None:
+        self._payload = payload
+        self._render()
+
+    def position_near(self, anchor: Optional[Tuple[int, int]]) -> None:
+        display = Gdk.Display.get_default()
+        if display is None:
+            return
+        monitor = display.get_monitor_at_point(anchor[0], anchor[1]) if anchor else (display.get_primary_monitor() or display.get_monitor(0))
+        if monitor is None:
+            return
+        wa = monitor.get_workarea()
+        win_w = min(460, wa.width - 24)
+        win_h = min(560, wa.height - 48)
+        self.resize(win_w, win_h)
+
+        if anchor:
+            x = anchor[0] - win_w // 2
+            y = (anchor[1] - win_h - 10) if anchor[1] > wa.y + wa.height // 2 else (anchor[1] + 28)
+        else:
+            x = wa.x + wa.width - win_w - 14
+            y = wa.y + wa.height - win_h - 12
+
+        x = max(wa.x + 8, min(x, wa.x + wa.width - win_w - 8))
+        y = max(wa.y + 8, min(y, wa.y + wa.height - win_h - 8))
+        self.move(x, y)
+
+    def toggle_at(self, anchor: Optional[Tuple[int, int]] = None) -> None:
+        if self.get_visible():
+            self.hide()
+        else:
+            self.show_all()
+            self.position_near(anchor)
+            self.present()
+            self.set_focus(None)
+
+    def _update_summary(self) -> None:
+        assert self._payload is not None
+        s = self._payload.get("summary") or {}
+        interval_min = int(self._settings.get("refresh_interval_sec", 120)) // 60
+        last_t = format_short_time(self._payload.get("last_refresh_at") or self._payload.get("generated_at"))
+        parts = [f"{s.get('ok', 0)} OK"]
+        if s.get("stale"):
+            parts.append(f"{s['stale']} cache")
+        if s.get("no_quota"):
+            parts.append(f"{s['no_quota']} sem cota")
+        if s.get("needs_relogin"):
+            parts.append(f"{s['needs_relogin']} relogar")
+        parts.append("atualizando..." if self._busy else last_t)
+        parts.append(f"auto {interval_min}m")
+        self._summary_lbl.set_text(" · ".join(parts))
+
+        best = self._payload.get("best_account")
+        if best:
+            short = best.split("@", 1)[0]
+            self._best_lbl.get_style_context().add_class("ag-popup-best")
+            self._best_lbl.set_text(f"Melhor: {short[:16]}")
+        else:
+            self._best_lbl.get_style_context().remove_class("ag-popup-best")
+            self._best_lbl.set_text("")
+
+    def _render_col_header(self, style: str) -> None:
+        _clear_box(self._col_header)
+        lbl_acc = Gtk.Label(label="CONTA", xalign=0)
+        lbl_acc.get_style_context().add_class("ag-group-title")
+        self._col_header.pack_start(lbl_acc, True, True, 0)
+
+        if style == "table":
+            for t in ("G 5h", "G Sem", "C 5h", "C Sem"):
+                lb = Gtk.Label(label=t, xalign=0.5)
+                lb.get_style_context().add_class("ag-group-title")
+                lb.set_size_request(40, -1)
+                self._col_header.pack_start(lb, False, False, 0)
+            spacer = Gtk.Box()
+            spacer.set_size_request(22, -1)
+            self._col_header.pack_end(spacer, False, False, 0)
+        else:
+            g_w = 104 if style in ("horizontal", "segmented") else (96 if style == "gauge" else (84 if style == "circular" else 54))
+            lbl_g = Gtk.Label(label="GEMINI", xalign=0.5)
+            lbl_g.get_style_context().add_class("ag-group-title")
+            lbl_g.set_size_request(g_w, -1)
+            self._col_header.pack_start(lbl_g, False, False, 0)
+
+            lbl_c = Gtk.Label(label="CLAUDE", xalign=0.5)
+            lbl_c.get_style_context().add_class("ag-group-title")
+            lbl_c.set_size_request(g_w, -1)
+            self._col_header.pack_start(lbl_c, False, False, 0)
+
+            spacer = Gtk.Box()
+            spacer.set_size_request(22, -1)
+            self._col_header.pack_end(spacer, False, False, 0)
+        self._col_header.show_all()
+
+    def _toggle_expand(self, email: str) -> None:
+        if email in self._expanded:
+            self._expanded.remove(email)
+        else:
+            self._expanded.add(email)
+        self._render()
+
+    def _render_row(self, acc: Dict[str, Any], idx: int, style: str) -> Gtk.Widget:
+        email = str(acc.get("email") or "")
+        groups = acc.get("groups") or {}
+        is_best = bool(acc.get("is_best"))
+        status = acc.get("status", "pending")
+        show_argon = bool(self._settings.get("show_argon_in_pro", True))
+
+        outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        ctx = outer.get_style_context()
+        if style == "table":
+            ctx.add_class("ag-compact-table-row")
+            if idx % 2 == 1:
+                ctx.add_class("ag-compact-table-row-alt")
+            if is_best:
+                ctx.add_class("ag-compact-table-row-best")
+        else:
+            ctx.add_class("ag-compact-row")
+            if is_best:
+                ctx.add_class("ag-compact-row-best")
+            elif status in ("needs_relogin", "location_unsupported"):
+                ctx.add_class("ag-compact-row-err")
+
+        main_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        main_row.set_valign(Gtk.Align.CENTER)
+
+        id_col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1)
+        id_col.set_valign(Gtk.Align.CENTER)
+        name_lbl = Gtk.Label(label=short_email_name(acc), xalign=0)
+        name_lbl.get_style_context().add_class("ag-compact-name")
+        name_lbl.set_ellipsize(Pango.EllipsizeMode.END)
+        name_lbl.set_tooltip_text(email)
+        id_col.pack_start(name_lbl, False, False, 0)
+
+        st_txt, st_cls, _ = status_info(acc)
+        plan = short_plan_name(acc.get("plan_name"), acc.get("tier"))
+        rst = _earliest_reset_for_account(acc)
+        sub_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4)
+        if plan:
+            p_lbl = Gtk.Label(label=f"{plan} ·", xalign=0)
+            p_lbl.get_style_context().add_class("ag-compact-sub")
+            sub_box.pack_start(p_lbl, False, False, 0)
+        s_lbl = Gtk.Label(label=st_txt, xalign=0)
+        s_lbl.get_style_context().add_class("ag-compact-sub")
+        s_lbl.get_style_context().add_class(st_cls)
+        sub_box.pack_start(s_lbl, False, False, 0)
+        if rst:
+            r_lbl = Gtk.Label(label=f"· {rst}", xalign=0)
+            r_lbl.get_style_context().add_class("ag-compact-sub")
+            sub_box.pack_start(r_lbl, False, False, 0)
+        id_col.pack_start(sub_box, False, False, 0)
+        main_row.pack_start(id_col, True, True, 0)
+
+        gem_metrics = _extract_group_metrics(groups.get("gemini") or {}, show_argon=show_argon, compact=True, table_mode=(style == "table"))
+        c3p_metrics = _extract_group_metrics(groups.get("claude_gpt") or {}, show_argon=False, compact=True, table_mode=(style == "table"))
+
+        if style == "table":
+            all_m = gem_metrics[:2] + c3p_metrics[:2]
+            main_row.pack_start(charts.build_group_widget("table", all_m, compact=True), False, False, 0)
+        else:
+            gem_widget = charts.build_group_widget(style, gem_metrics, compact=True)
+            c3p_widget = charts.build_group_widget(style, c3p_metrics, compact=True)
+            main_row.pack_start(gem_widget, False, False, 0)
+            main_row.pack_start(c3p_widget, False, False, 0)
+
+        is_exp = email in self._expanded
+        exp_btn = Gtk.Button(label="▴" if is_exp else "▾")
+        exp_btn.get_style_context().add_class("ag-btn")
+        exp_btn.get_style_context().add_class("ag-btn-ghost")
+        exp_btn.set_size_request(22, 24)
+        exp_btn.get_accessible().set_name(f"Expandir detalhes de {email}" if not is_exp else f"Recolher detalhes de {email}")
+        exp_btn.connect("clicked", lambda _b, em=email: self._toggle_expand(em))
+        main_row.pack_end(exp_btn, False, False, 0)
+        outer.pack_start(main_row, False, False, 0)
+
+        if is_exp:
+            det = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3)
+            det.set_margin_top(4)
+            em_full = Gtk.Label(label=f"{email} | Fonte: {acc.get('data_source') or 'N/D'} | Leitura: {format_short_time(acc.get('last_fetched_at'))}", xalign=0)
+            em_full.get_style_context().add_class("ag-muted")
+            em_full.set_ellipsize(Pango.EllipsizeMode.MIDDLE)
+            det.pack_start(em_full, False, False, 0)
+            if acc.get("error_message"):
+                er = Gtk.Label(label=str(acc["error_message"]), xalign=0)
+                er.get_style_context().add_class("ag-compact-sub")
+                er.set_line_wrap(True)
+                det.pack_start(er, False, False, 0)
+            for m in (acc.get("models") or [])[:6]:
+                mrow = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+                ml = Gtk.Label(label=str(m.get("display_name") or m.get("model_id")), xalign=0)
+                ml.get_style_context().add_class("ag-model-row")
+                ml.set_ellipsize(Pango.EllipsizeMode.END)
+                mv = Gtk.Label(label=charts.fmt_pct(m.get("remaining_pct")), xalign=1)
+                mv.get_style_context().add_class("ag-compact-sub")
+                mrow.pack_start(ml, True, True, 0)
+                mrow.pack_end(mv, False, False, 0)
+                det.pack_start(mrow, False, False, 0)
+            if not self.demo_mode:
+                act = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+                b_ref = Gtk.Button(label="Atualizar")
+                b_ref.get_style_context().add_class("ag-btn")
+                b_ref.get_style_context().add_class("ag-btn-small")
+                b_ref.connect("clicked", lambda _b, em=email: self.on_refresh_one(em))
+                act.pack_start(b_ref, False, False, 0)
+                if status == "needs_relogin":
+                    b_rel = Gtk.Button(label="Relogar conta")
+                    b_rel.get_style_context().add_class("ag-btn")
+                    b_rel.get_style_context().add_class("ag-btn-primary")
+                    b_rel.get_style_context().add_class("ag-btn-small")
+                    b_rel.connect("clicked", lambda _b, em=email: (self.hide(), self.on_add_account(em)))
+                    act.pack_start(b_rel, False, False, 0)
+                det.pack_start(act, False, False, 0)
+            outer.pack_start(det, False, False, 0)
+
+        return outer
+
+    def _render(self) -> None:
+        if not self._payload:
+            return
+        self._update_summary()
+        style = str(self._settings.get("tray_chart_style", "circular"))
+        self._render_col_header(style)
+        _clear_box(self._list_box)
+
+        accounts = store.sort_account_snapshots(
+            list(self._payload.get("accounts") or []),
+            str(self._settings.get("sort_by", "best_quota")),
+        )
+        if not accounts:
+            empty = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+            empty.get_style_context().add_class("ag-empty")
+            empty.set_margin_top(16)
+            t = Gtk.Label(label="Nenhuma conta cadastrada")
+            t.get_style_context().add_class("ag-section-title")
+            s = Gtk.Label(label="Clique em + Conta ou abra o Painel completo.")
+            s.get_style_context().add_class("ag-subtitle")
+            empty.pack_start(t, False, False, 0)
+            empty.pack_start(s, False, False, 0)
+            self._list_box.pack_start(empty, False, False, 0)
+        else:
+            for idx, acc in enumerate(accounts):
+                self._list_box.pack_start(self._render_row(acc, idx, style), False, False, 0)
+        self._list_box.show_all()
+
+
+class MainDashboardWindow(Gtk.Window):
+    """UI 2: Janela normal redimensionavel com Sidebar, Contas, Configuracoes e OTA."""
 
     def __init__(
         self,
@@ -122,9 +661,14 @@ class QuotaPopupWindow(Gtk.Window):
         on_set_label: Callable[[str, str], None],
         on_settings_change: Callable[[Dict[str, Any]], None],
         on_open_quotas_json: Callable[[], None],
+        on_open_popup: Callable[[], None],
+        on_check_updates: Callable[[], None],
+        on_install_update: Callable[[], None],
+        on_theme_change: Callable[[str, str], None],
         on_quit: Callable[[], None],
         initial_settings: Dict[str, Any],
         export_path: Path,
+        theme_catalog: Dict[str, Any],
         demo_mode: bool = False,
     ):
         super().__init__(type=Gtk.WindowType.TOPLEVEL)
@@ -137,107 +681,202 @@ class QuotaPopupWindow(Gtk.Window):
         self.on_set_label = on_set_label
         self.on_settings_change = on_settings_change
         self.on_open_quotas_json = on_open_quotas_json
+        self.on_open_popup = on_open_popup
+        self.on_check_updates = on_check_updates
+        self.on_install_update = on_install_update
+        self.on_theme_change = on_theme_change
         self.on_quit = on_quit
         self.export_path = export_path
+        self.theme_catalog = theme_catalog
         self.demo_mode = demo_mode
+
+        self._mode_btns: Dict[str, Gtk.Button] = {}
+        self._theme_cards: Dict[str, Gtk.Button] = {}
 
         self._settings = dict(initial_settings)
         self._payload: Optional[Dict[str, Any]] = None
-        self._expanded: set[str] = set()
-        self._confirm_delete: Optional[str] = None
-        self._editing_label: Optional[str] = None
-        self._busy = False
-        self._next_refresh_ts = 0.0
+        self._active_page = "accounts"
+        self._status_filter = "all"
         self._search_text = ""
-        self._suppress_combo_signals = False
-        self._banner_state: Optional[Tuple[str, str, bool]] = None  # (kind, text, show_cancel)
+        self._selected_email: Optional[str] = None
+        self._editing_label = False
+        self._confirm_delete = False
+        self._busy = False
+        self._last_cols = 0
+        self._banner_state: Optional[Tuple[str, str, bool]] = None
+        self._release_info: Optional[updater.ReleaseInfo] = None
+        self._ota_status_text = "Clique em Verificar atualizacoes para consultar o GitHub Releases."
+        self._ota_busy = False
+        self._style_cards_same: Dict[str, Gtk.Button] = {}
+        self._style_cards_tray: Dict[str, Gtk.Button] = {}
+        self._style_cards_win: Dict[str, Gtk.Button] = {}
 
-        self.set_title(constants.APP_NAME + (" (Demo 24 contas)" if demo_mode else ""))
-        self.set_default_size(580, 660)
-        self.set_resizable(True)
-        self.set_skip_taskbar_hint(False)
-        self.set_position(Gtk.WindowPosition.NONE)
-        self.set_role(constants.APP_ID)
-        self.set_icon(tray.render_tray_pixbuf("ok", 0.82, 64))
-        self.get_style_context().add_class("ag-popup")
+        w = max(760, int(self._settings.get("window_width", 1040)))
+        h = max(520, int(self._settings.get("window_height", 700)))
+        self.set_title(constants.APP_NAME + (" (Demo Painel)" if demo_mode else ""))
+        self.set_default_size(w, h)
+        self.set_size_request(760, 520)
+        self.set_icon(tray.render_tray_pixbuf("ok", 0.85, 64))
+        self.get_style_context().add_class("ag-window")
 
-        self.connect("delete-event", self._on_delete_event)
+        self.connect("delete-event", self._on_delete)
         self.connect("key-press-event", self._on_key_press)
+        self.connect("size-allocate", self._on_size_allocate)
 
-        self._load_css()
         self._build_ui()
-        # Atualiza contadores de reset a cada 30s sem bater na API.
-        GLib.timeout_add_seconds(30, self._on_countdown_tick)
+        GLib.timeout_add_seconds(30, self._on_tick)
 
-    def _load_css(self) -> None:
-        css_path = Path(__file__).resolve().parent / "style.css"
-        if css_path.exists():
-            provider = Gtk.CssProvider()
-            provider.load_from_path(str(css_path))
-            screen = Gdk.Screen.get_default()
-            if screen is not None:
-                Gtk.StyleContext.add_provider_for_screen(
-                    screen, provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
-                )
+    def _on_delete(self, _w: Gtk.Widget, _e: Gdk.Event) -> bool:
+        w, h = self.get_size()
+        if w >= 760 and h >= 520 and not self.demo_mode:
+            self.on_settings_change({"window_width": w, "window_height": h})
+        self.hide()
+        return True
+
+    def _on_key_press(self, _w: Gtk.Widget, event: Gdk.EventKey) -> bool:
+        if event.keyval == Gdk.KEY_Escape:
+            if self._selected_email and self._active_page == "accounts":
+                self._selected_email = None
+                self._editing_label = False
+                self._confirm_delete = False
+                self._render_detail_pane()
+                self._render_accounts_grid()
+                return True
+            self.hide()
+            return True
+        return False
+
+    def _on_tick(self) -> bool:
+        if not self.get_visible() or not self._payload:
+            return True
+        if self._editing_label or self._confirm_delete:
+            return True
+        focused = self.get_focus()
+        if isinstance(focused, Gtk.Entry) and focused is not self._search_entry:
+            return True
+        if self._active_page == "accounts":
+            self._render_accounts_grid()
+            if self._selected_email:
+                self._render_detail_pane()
+        return True
+
+    def _compute_cols(self) -> int:
+        alloc = self._accounts_scroll.get_allocation()
+        width = alloc.width if alloc.width > 100 else 800
+        if self._settings.get("window_chart_style") == "table":
+            return 1
+        if width >= 1080:
+            return 3
+        if width >= 720:
+            return 2
+        return 1
+
+    def _on_size_allocate(self, _w: Gtk.Widget, _alloc: Gdk.Rectangle) -> None:
+        if self._active_page != "accounts" or not self._payload:
+            return
+        cols = self._compute_cols()
+        if cols != self._last_cols:
+            self._last_cols = cols
+            self._flow_box.set_min_children_per_line(cols)
+            self._flow_box.set_max_children_per_line(cols)
 
     def _build_ui(self) -> None:
-        root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
-        root.get_style_context().add_class("ag-root")
+        root = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
         self.add(root)
 
-        # Cabeçalho
-        header = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
-        header.get_style_context().add_class("ag-header")
+        sidebar = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        sidebar.set_size_request(196, -1)
+        sidebar.get_style_context().add_class("ag-sidebar")
 
-        top_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
-        icon_img = Gtk.Image.new_from_pixbuf(tray.render_tray_pixbuf("ok", 0.82, 34))
-        top_row.pack_start(icon_img, False, False, 0)
+        brand_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        brand_row.set_margin_bottom(12)
+        brand_row.pack_start(Gtk.Image.new_from_pixbuf(tray.render_tray_pixbuf("ok", 0.85, 28)), False, False, 0)
+        b_col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+        bt = Gtk.Label(label="Antigravity Cotas", xalign=0)
+        bt.get_style_context().add_class("ag-brand-title")
+        bs = Gtk.Label(label=f"Skuld v{constants.APP_VERSION}", xalign=0)
+        bs.get_style_context().add_class("ag-brand-sub")
+        b_col.pack_start(bt, False, False, 0)
+        b_col.pack_start(bs, False, False, 0)
+        brand_row.pack_start(b_col, True, True, 0)
+        sidebar.pack_start(brand_row, False, False, 0)
 
-        title_col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1)
-        title_lbl = Gtk.Label(label=constants.APP_NAME, xalign=0)
-        title_lbl.get_style_context().add_class("ag-title")
-        subtitle_text = "Monitor somente leitura (Skuld)"
-        if self.demo_mode:
-            subtitle_text += " · MODO DEMO (24 contas sintéticas)"
-        self._subtitle_lbl = Gtk.Label(label=subtitle_text, xalign=0)
-        self._subtitle_lbl.get_style_context().add_class("ag-subtitle")
-        title_col.pack_start(title_lbl, False, False, 0)
-        title_col.pack_start(self._subtitle_lbl, False, False, 0)
-        top_row.pack_start(title_col, True, True, 0)
+        self._nav_buttons: Dict[str, Gtk.Button] = {}
+        for key, text in (
+            ("accounts", "Contas"),
+            ("settings", "Configuracoes"),
+            ("about", "Sobre e OTA"),
+        ):
+            btn = Gtk.Button(label=text, xalign=0)
+            btn.get_style_context().add_class("ag-nav-btn")
+            btn.connect("clicked", lambda _b, k=key: self.show_page(k))
+            sidebar.pack_start(btn, False, False, 0)
+            self._nav_buttons[key] = btn
 
-        btn_hide = Gtk.Button(label="−")
-        btn_hide.get_style_context().add_class("ag-btn")
-        btn_hide.get_style_context().add_class("ag-btn-ghost")
-        btn_hide.set_tooltip_text("Recolher para a bandeja")
-        btn_hide.get_accessible().set_name("Recolher para a bandeja")
-        btn_hide.connect("clicked", lambda _b: self.hide())
-        top_row.pack_end(btn_hide, False, False, 0)
+        sidebar.pack_start(Gtk.Box(), True, True, 0)
 
-        self._refresh_btn = Gtk.Button(label="↻ Atualizar")
+        self._sidebar_ota_lbl = Gtk.Label(label="", xalign=0)
+        self._sidebar_ota_lbl.get_style_context().add_class("ag-compact-sub")
+        self._sidebar_ota_lbl.get_style_context().add_class("ag-status-ok")
+        sidebar.pack_start(self._sidebar_ota_lbl, False, False, 2)
+
+        self._sidebar_status_lbl = Gtk.Label(label="0 contas", xalign=0)
+        self._sidebar_status_lbl.get_style_context().add_class("ag-brand-sub")
+        sidebar.pack_start(self._sidebar_status_lbl, False, False, 4)
+
+        btn_popup = Gtk.Button(label="Abrir popup compacto")
+        btn_popup.get_style_context().add_class("ag-btn")
+        btn_popup.get_style_context().add_class("ag-btn-small")
+        btn_popup.connect("clicked", lambda _b: self.on_open_popup())
+        sidebar.pack_start(btn_popup, False, False, 0)
+
+        root.pack_start(sidebar, False, False, 0)
+
+        self._stack = Gtk.Stack()
+        self._stack.set_transition_type(Gtk.StackTransitionType.NONE)
+        root.pack_start(self._stack, True, True, 0)
+
+        self._stack.add_named(self._build_accounts_page(), "accounts")
+        self._stack.add_named(self._build_settings_page(), "settings")
+        self._stack.add_named(self._build_about_page(), "about")
+        self.show_page("accounts")
+
+    def _build_accounts_page(self) -> Gtk.Widget:
+        wrapper = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
+
+        main = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+        main.get_style_context().add_class("ag-main-pane")
+
+        header = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        header.set_margin_bottom(10)
+        title = Gtk.Label(label="Contas", xalign=0)
+        title.get_style_context().add_class("ag-page-title")
+        header.pack_start(title, True, True, 0)
+
+        self._add_btn = Gtk.Button(label="+ Adicionar conta")
+        self._add_btn.get_style_context().add_class("ag-btn")
+        self._add_btn.get_style_context().add_class("ag-btn-primary")
+        self._add_btn.set_sensitive(not self.demo_mode)
+        self._add_btn.connect("clicked", lambda _b: self.on_add_account(None))
+        header.pack_start(self._add_btn, False, False, 0)
+
+        self._import_btn = Gtk.Button(label="Importar local")
+        self._import_btn.get_style_context().add_class("ag-btn")
+        self._import_btn.set_sensitive(not self.demo_mode)
+        self._import_btn.connect("clicked", lambda _b: self.on_import_local())
+        header.pack_start(self._import_btn, False, False, 0)
+
+        self._refresh_btn = Gtk.Button(label="Atualizar agora")
         self._refresh_btn.get_style_context().add_class("ag-btn")
-        self._refresh_btn.set_tooltip_text("Atualizar cotas agora (somente leitura)")
-        self._refresh_btn.get_accessible().set_name("Atualizar cotas agora")
+        self._refresh_btn.set_sensitive(not self.demo_mode)
         self._refresh_btn.connect("clicked", lambda _b: self.on_refresh())
-        top_row.pack_end(self._refresh_btn, False, False, 0)
+        header.pack_start(self._refresh_btn, False, False, 0)
+        main.pack_start(header, False, False, 0)
 
-        header.pack_start(top_row, False, False, 0)
-
-        self._summary_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
-        self._summary_box.get_style_context().add_class("ag-summary-row")
-        header.pack_start(self._summary_box, False, False, 0)
-
-        self._timing_lbl = Gtk.Label(label="Aguardando primeira leitura…", xalign=0)
-        self._timing_lbl.get_style_context().add_class("ag-subtitle")
-        header.pack_start(self._timing_lbl, False, False, 0)
-
-        root.pack_start(header, False, False, 0)
-
-        # Banner de status e login OAuth
         self._banner_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         self._banner_box.get_style_context().add_class("ag-banner")
         self._banner_lbl = Gtk.Label(label="", xalign=0)
         self._banner_lbl.set_line_wrap(True)
-        self._banner_lbl.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
         self._banner_box.pack_start(self._banner_lbl, True, True, 0)
         self._banner_cancel_btn = Gtk.Button(label="Cancelar")
         self._banner_cancel_btn.get_style_context().add_class("ag-btn")
@@ -246,170 +885,494 @@ class QuotaPopupWindow(Gtk.Window):
         self._banner_box.pack_end(self._banner_cancel_btn, False, False, 0)
         self._banner_box.set_no_show_all(True)
         self._banner_box.hide()
-        root.pack_start(self._banner_box, False, False, 0)
+        main.pack_start(self._banner_box, False, False, 0)
 
-        # Barra de ações
-        action_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
-        action_row.get_style_context().add_class("ag-toolbar")
-
-        self._add_btn = Gtk.Button(label="+ Adicionar conta")
-        self._add_btn.get_style_context().add_class("ag-btn")
-        self._add_btn.get_style_context().add_class("ag-btn-primary")
-        self._add_btn.set_tooltip_text("Abrir login Google no navegador (OAuth local)")
-        self._add_btn.connect("clicked", lambda _b: self.on_add_account(None))
-        action_row.pack_start(self._add_btn, False, False, 0)
-
-        self._import_btn = Gtk.Button(label="Importar local")
-        self._import_btn.get_style_context().add_class("ag-btn")
-        self._import_btn.set_tooltip_text("Importar conta já logada no Antigravity (somente leitura)")
-        self._import_btn.connect("clicked", lambda _b: self.on_import_local())
-        action_row.pack_start(self._import_btn, False, False, 0)
-
-        spacer = Gtk.Box()
-        action_row.pack_start(spacer, True, True, 0)
-
-        lbl_int = Gtk.Label(label="Auto:")
-        lbl_int.get_style_context().add_class("ag-subtitle")
-        action_row.pack_start(lbl_int, False, False, 0)
-
-        self._interval_combo = Gtk.ComboBoxText()
-        current_int = int(self._settings.get("refresh_interval_sec", constants.DEFAULT_REFRESH_INTERVAL_SEC))
-        active_idx = 1
-        for idx, (secs, text) in enumerate(INTERVAL_OPTIONS):
-            self._interval_combo.append(str(secs), text)
-            if secs == current_int:
-                active_idx = idx
-        self._interval_combo.set_active(active_idx)
-        self._interval_combo.connect("changed", self._on_interval_changed)
-        action_row.pack_start(self._interval_combo, False, False, 0)
-
-        root.pack_start(action_row, False, False, 0)
-
-        # Busca e ordenação
-        filter_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
-        filter_row.set_margin_bottom(8)
-
+        toolbar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        toolbar.set_margin_bottom(10)
         self._search_entry = Gtk.SearchEntry()
-        self._search_entry.set_placeholder_text("Filtrar por e-mail, apelido ou plano…")
+        self._search_entry.set_placeholder_text("Filtrar por e-mail, apelido ou plano...")
         self._search_entry.get_style_context().add_class("ag-search")
         self._search_entry.connect("search-changed", self._on_search_changed)
-        filter_row.pack_start(self._search_entry, True, True, 0)
+        toolbar.pack_start(self._search_entry, True, True, 0)
+
+        self._filter_btns: Dict[str, Gtk.Button] = {}
+        for key, label in FILTER_OPTIONS:
+            fb = Gtk.Button(label=label)
+            fb.get_style_context().add_class("ag-filter-chip")
+            fb.connect("clicked", lambda _b, k=key: self._set_filter(k))
+            toolbar.pack_start(fb, False, False, 0)
+            self._filter_btns[key] = fb
+        self._sync_filter_buttons()
 
         self._sort_combo = Gtk.ComboBoxText()
-        current_sort = str(self._settings.get("sort_by", "best_quota"))
-        sort_idx = 0
-        for idx, (key, text) in enumerate(SORT_OPTIONS):
-            self._sort_combo.append(key, text)
-            if key == current_sort:
-                sort_idx = idx
-        self._sort_combo.set_active(sort_idx)
+        cur_sort = str(self._settings.get("sort_by", "best_quota"))
+        s_idx = 0
+        for i, (k, t) in enumerate(SORT_OPTIONS):
+            self._sort_combo.append(k, t)
+            if k == cur_sort:
+                s_idx = i
+        self._sort_combo.set_active(s_idx)
         self._sort_combo.connect("changed", self._on_sort_changed)
-        filter_row.pack_end(self._sort_combo, False, False, 0)
+        toolbar.pack_end(self._sort_combo, False, False, 0)
+        main.pack_start(toolbar, False, False, 0)
 
-        root.pack_start(filter_row, False, False, 0)
+        self._best_strip = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+        self._best_strip.get_style_context().add_class("ag-best-strip")
+        self._best_strip_lbl = Gtk.Label(label="", xalign=0)
+        self._best_strip_lbl.get_style_context().add_class("ag-subtitle")
+        self._best_strip_lbl.set_ellipsize(Pango.EllipsizeMode.END)
+        self._best_strip.pack_start(self._best_strip_lbl, True, True, 0)
+        btn_ver_melhor = Gtk.Button(label="Ver modelos")
+        btn_ver_melhor.get_style_context().add_class("ag-btn")
+        btn_ver_melhor.get_style_context().add_class("ag-btn-small")
+        btn_ver_melhor.connect("clicked", self._select_best_account)
+        self._best_strip.pack_end(btn_ver_melhor, False, False, 0)
+        self._best_strip.set_no_show_all(True)
+        main.pack_start(self._best_strip, False, False, 0)
 
-        # Lista rolável com todas as contas
-        self._scroll = Gtk.ScrolledWindow()
-        self._scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
-        self._scroll.set_propagate_natural_height(False)
-        self._scroll.set_vexpand(True)
-        self._scroll.get_style_context().add_class("ag-scroll")
+        self._table_header = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        self._table_header.get_style_context().add_class("ag-col-header")
+        self._table_header.set_no_show_all(True)
+        main.pack_start(self._table_header, False, False, 0)
 
-        self._list_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
-        self._scroll.add(self._list_box)
-        root.pack_start(self._scroll, True, True, 0)
+        self._accounts_scroll = Gtk.ScrolledWindow()
+        self._accounts_scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        self._accounts_scroll.set_vexpand(True)
+        self._accounts_scroll.get_style_context().add_class("ag-scroll")
 
-        # Rodapé
-        footer = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-        footer.get_style_context().add_class("ag-footer")
+        self._flow_box = Gtk.FlowBox()
+        self._flow_box.set_valign(Gtk.Align.START)
+        self._flow_box.set_selection_mode(Gtk.SelectionMode.NONE)
+        self._flow_box.set_column_spacing(10)
+        self._flow_box.set_row_spacing(10)
+        self._flow_box.set_homogeneous(False)
+        self._accounts_scroll.add(self._flow_box)
+        main.pack_start(self._accounts_scroll, True, True, 0)
 
-        self._autostart_chk = Gtk.CheckButton(label="Iniciar com o sistema")
+        wrapper.pack_start(main, True, True, 0)
+
+        self._detail_pane = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        self._detail_pane.set_size_request(300, -1)
+        self._detail_pane.get_style_context().add_class("ag-detail-pane")
+        self._detail_pane.set_no_show_all(True)
+        self._detail_pane.hide()
+        wrapper.pack_end(self._detail_pane, False, False, 0)
+        return wrapper
+
+    def _build_style_grid(self, target: str) -> Gtk.Grid:
+        grid = Gtk.Grid()
+        grid.set_row_spacing(10)
+        grid.set_column_spacing(10)
+        grid.set_column_homogeneous(True)
+        store_map = {
+            "same": self._style_cards_same,
+            "tray": self._style_cards_tray,
+            "win": self._style_cards_win,
+        }[target]
+        store_map.clear()
+
+        for idx, (key, title, desc) in enumerate(constants.CHART_STYLES):
+            btn = Gtk.Button()
+            btn.get_style_context().add_class("ag-style-card")
+            inner = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+            inner.pack_start(charts.build_style_preview_widget(key), False, False, 0)
+            tl = Gtk.Label(label=title, xalign=0)
+            tl.get_style_context().add_class("ag-section-title")
+            dl = Gtk.Label(label=desc, xalign=0)
+            dl.get_style_context().add_class("ag-muted")
+            dl.set_line_wrap(True)
+            inner.pack_start(tl, False, False, 0)
+            inner.pack_start(dl, False, False, 0)
+            btn.add(inner)
+            btn.connect("clicked", lambda _b, k=key, t=target: self._on_pick_style(t, k))
+            grid.attach(btn, idx % 3, idx // 3, 1, 1)
+            store_map[key] = btn
+        return grid
+
+    def _build_settings_page(self) -> Gtk.Widget:
+        scroll = Gtk.ScrolledWindow()
+        scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        wrap = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+        wrap.get_style_context().add_class("ag-main-pane")
+
+        title = Gtk.Label(label="Configuracoes", xalign=0)
+        title.get_style_context().add_class("ag-page-title")
+        title.set_margin_bottom(12)
+        wrap.pack_start(title, False, False, 0)
+
+        # Secao Aparencia: Claro | Escuro | Seguir sistema + grade 4x2 de paletas
+        card_theme = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        card_theme.get_style_context().add_class("ag-settings-card")
+        th_lbl = Gtk.Label(label="Aparencia e tema", xalign=0)
+        th_lbl.get_style_context().add_class("ag-section-title")
+        card_theme.pack_start(th_lbl, False, False, 0)
+
+        mode_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        mode_row.pack_start(Gtk.Label(label="Modo:", xalign=0), False, False, 4)
+        self._mode_btns.clear()
+        for mkey, mlabel in MODE_OPTIONS:
+            mb = Gtk.Button(label=mlabel)
+            mb.get_style_context().add_class("ag-filter-chip")
+            mb.connect("clicked", lambda _b, mk=mkey: self._on_pick_mode(mk))
+            mode_row.pack_start(mb, False, False, 0)
+            self._mode_btns[mkey] = mb
+        card_theme.pack_start(mode_row, False, False, 0)
+
+        t_grid = Gtk.Grid()
+        t_grid.set_row_spacing(8)
+        t_grid.set_column_spacing(8)
+        t_grid.set_column_homogeneous(True)
+        self._theme_cards.clear()
+        for idx, entry in enumerate(self.theme_catalog.get("themes") or []):
+            tid = str(entry["id"])
+            tname = str(entry.get("name") or tid)
+            ttag = str(entry.get("tag") or "")
+            d_pal = entry.get("dark") or {}
+            btn = Gtk.Button()
+            btn.get_style_context().add_class("ag-style-card")
+            inner = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+
+            swatches = Gtk.DrawingArea()
+            swatches.set_size_request(110, 18)
+
+            def _draw_swatch(_w: Gtk.Widget, cr: Any, pal: Dict[str, str] = d_pal) -> bool:
+                cols = [pal.get("bg_root", "#0b1120"), pal.get("bg_best", "#0d2137"), pal.get("accent", "#0369a1"), pal.get("ok", "#10b981"), pal.get("warn", "#f59e0b"), pal.get("crit", "#f43f5e")]
+                for ci, hx in enumerate(cols):
+                    r, g, b = themes.hex_to_rgb_float(hx)
+                    cr.set_source_rgb(r, g, b)
+                    cr.rectangle(ci * 18.0, 2.0, 15.0, 14.0)
+                    cr.fill()
+                return False
+
+            swatches.connect("draw", _draw_swatch)
+            inner.pack_start(swatches, False, False, 0)
+            nl = Gtk.Label(label=tname, xalign=0)
+            nl.get_style_context().add_class("ag-compact-name")
+            nl.set_ellipsize(Pango.EllipsizeMode.END)
+            inner.pack_start(nl, False, False, 0)
+            if ttag:
+                gl = Gtk.Label(label=ttag, xalign=0)
+                gl.get_style_context().add_class("ag-muted")
+                inner.pack_start(gl, False, False, 0)
+            btn.add(inner)
+            btn.connect("clicked", lambda _b, k=tid: self._on_pick_theme(k))
+            t_grid.attach(btn, idx % 4, idx // 4, 1, 1)
+            self._theme_cards[tid] = btn
+        card_theme.pack_start(t_grid, False, False, 0)
+        wrap.pack_start(card_theme, False, False, 0)
+        self._sync_theme_controls()
+
+        card_style = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        card_style.get_style_context().add_class("ag-settings-card")
+        st_lbl = Gtk.Label(label="Estilo de medidor (preview ao vivo)", xalign=0)
+        st_lbl.get_style_context().add_class("ag-section-title")
+        card_style.pack_start(st_lbl, False, False, 0)
+
+        self._same_style_chk = Gtk.CheckButton(label="Usar o mesmo estilo no popup da bandeja e na janela principal")
+        self._same_style_chk.set_active(bool(self._settings.get("same_chart_style", True)))
+        self._same_style_chk.connect("toggled", self._on_same_style_toggled)
+        card_style.pack_start(self._same_style_chk, False, False, 0)
+
+        self._style_same_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        self._style_same_box.pack_start(self._build_style_grid("same"), False, False, 0)
+        card_style.pack_start(self._style_same_box, False, False, 0)
+
+        self._style_split_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        lbl_tr = Gtk.Label(label="Popup do system tray", xalign=0)
+        lbl_tr.get_style_context().add_class("ag-subtitle")
+        self._style_split_box.pack_start(lbl_tr, False, False, 0)
+        self._style_split_box.pack_start(self._build_style_grid("tray"), False, False, 0)
+        lbl_wn = Gtk.Label(label="Janela principal", xalign=0)
+        lbl_wn.get_style_context().add_class("ag-subtitle")
+        self._style_split_box.pack_start(lbl_wn, False, False, 0)
+        self._style_split_box.pack_start(self._build_style_grid("win"), False, False, 0)
+        card_style.pack_start(self._style_split_box, False, False, 0)
+        wrap.pack_start(card_style, False, False, 0)
+
+        card_col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        card_col.get_style_context().add_class("ag-settings-card")
+        cl = Gtk.Label(label="Coleta automatica", xalign=0)
+        cl.get_style_context().add_class("ag-section-title")
+        card_col.pack_start(cl, False, False, 0)
+
+        row_int = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+        row_int.pack_start(Gtk.Label(label="Intervalo de atualizacao:", xalign=0), True, True, 0)
+        self._cfg_interval = Gtk.ComboBoxText()
+        cur_int = int(self._settings.get("refresh_interval_sec", 120))
+        a_idx = 1
+        for i, (s, t) in enumerate(INTERVAL_OPTIONS):
+            self._cfg_interval.append(str(s), t)
+            if s == cur_int:
+                a_idx = i
+        self._cfg_interval.set_active(a_idx)
+        self._cfg_interval.connect("changed", self._on_cfg_interval_changed)
+        row_int.pack_end(self._cfg_interval, False, False, 0)
+        card_col.pack_start(row_int, False, False, 0)
+
+        self._argon_chk = Gtk.CheckButton(label="Exibir janela Argon Wk em contas Pro")
+        self._argon_chk.set_active(bool(self._settings.get("show_argon_in_pro", True)))
+        self._argon_chk.connect("toggled", self._on_argon_toggled)
+        card_col.pack_start(self._argon_chk, False, False, 0)
+        wrap.pack_start(card_col, False, False, 0)
+
+        card_sys = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        card_sys.get_style_context().add_class("ag-settings-card")
+        sl = Gtk.Label(label="Sistema e dados locais", xalign=0)
+        sl.get_style_context().add_class("ag-section-title")
+        card_sys.pack_start(sl, False, False, 0)
+
+        self._autostart_chk = Gtk.CheckButton(label="Iniciar minimizado na bandeja junto com o sistema")
         self._autostart_chk.set_active(autostart.is_autostart_enabled())
         self._autostart_chk.set_sensitive(not self.demo_mode)
         self._autostart_chk.connect("toggled", self._on_autostart_toggled)
-        footer.pack_start(self._autostart_chk, False, False, 0)
+        card_sys.pack_start(self._autostart_chk, False, False, 0)
 
-        btn_quit = Gtk.Button(label="Sair")
-        btn_quit.get_style_context().add_class("ag-btn")
-        btn_quit.get_style_context().add_class("ag-btn-ghost")
-        btn_quit.connect("clicked", lambda _b: self.on_quit())
-        footer.pack_end(btn_quit, False, False, 0)
+        btn_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        b_json = Gtk.Button(label="Abrir quotas.json")
+        b_json.get_style_context().add_class("ag-btn")
+        b_json.connect("clicked", lambda _b: self.on_open_quotas_json())
+        btn_row.pack_start(b_json, False, False, 0)
+        b_dir = Gtk.Button(label="Abrir pasta de dados")
+        b_dir.get_style_context().add_class("ag-btn")
+        b_dir.connect("clicked", lambda _b: open_path_in_desktop(self.export_path.parent))
+        btn_row.pack_start(b_dir, False, False, 0)
+        card_sys.pack_start(btn_row, False, False, 0)
+        wrap.pack_start(card_sys, False, False, 0)
 
-        btn_json = Gtk.Button(label="quotas.json")
-        btn_json.get_style_context().add_class("ag-btn")
-        btn_json.get_style_context().add_class("ag-btn-ghost")
-        btn_json.set_tooltip_text(str(self.export_path))
-        btn_json.connect("clicked", lambda _b: self.on_open_quotas_json())
-        footer.pack_end(btn_json, False, False, 0)
+        self._sync_style_visibility()
+        scroll.add(wrap)
+        return scroll
 
-        if self.demo_mode:
-            self._add_btn.set_sensitive(False)
-            self._import_btn.set_sensitive(False)
-            self._refresh_btn.set_sensitive(False)
+    def _build_about_page(self) -> Gtk.Widget:
+        wrap = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+        wrap.get_style_context().add_class("ag-main-pane")
 
-        root.pack_start(footer, False, False, 0)
+        title = Gtk.Label(label="Sobre e Atualizacoes", xalign=0)
+        title.get_style_context().add_class("ag-page-title")
+        title.set_margin_bottom(12)
+        wrap.pack_start(title, False, False, 0)
 
-    def _on_delete_event(self, _widget: Gtk.Widget, _event: Gdk.Event) -> bool:
-        self.hide()
-        return True
+        card_app = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        card_app.get_style_context().add_class("ag-settings-card")
+        at = Gtk.Label(label=f"{constants.APP_NAME} v{constants.APP_VERSION}", xalign=0)
+        at.get_style_context().add_class("ag-section-title")
+        card_app.pack_start(at, False, False, 0)
+        repo_str = str(self._settings.get("github_repo") or constants.GITHUB_REPO)
+        card_app.pack_start(Gtk.Label(label=f"Repositorio oficial: github.com/{repo_str}", xalign=0), False, False, 0)
+        card_app.pack_start(Gtk.Label(label="Protocolo: API Cloud Code somente leitura (zero geracao ou wakeup)", xalign=0), False, False, 0)
+        card_app.pack_start(Gtk.Label(label="Tokens salvos localmente com chmod 600. Zero segredos no repositorio.", xalign=0), False, False, 0)
+        wrap.pack_start(card_app, False, False, 0)
 
-    def _on_key_press(self, _widget: Gtk.Widget, event: Gdk.EventKey) -> bool:
-        if event.keyval == Gdk.KEY_Escape:
-            self.hide()
-            return True
-        return False
+        card_ota = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        card_ota.get_style_context().add_class("ag-settings-card")
+        ot = Gtk.Label(label="Atualizacoes OTA (GitHub Releases)", xalign=0)
+        ot.get_style_context().add_class("ag-section-title")
+        card_ota.pack_start(ot, False, False, 0)
 
-    def _on_interval_changed(self, combo: Gtk.ComboBoxText) -> None:
-        if self._suppress_combo_signals:
-            return
+        self._ota_auto_chk = Gtk.CheckButton(label="Verificar novas releases automaticamente ao iniciar")
+        self._ota_auto_chk.set_active(bool(self._settings.get("check_updates_on_start", True)))
+        self._ota_auto_chk.connect("toggled", self._on_ota_auto_toggled)
+        card_ota.pack_start(self._ota_auto_chk, False, False, 0)
+
+        self._ota_status_lbl = Gtk.Label(label=self._ota_status_text, xalign=0)
+        self._ota_status_lbl.get_style_context().add_class("ag-subtitle")
+        self._ota_status_lbl.set_line_wrap(True)
+        card_ota.pack_start(self._ota_status_lbl, False, False, 0)
+
+        self._ota_notes_lbl = Gtk.Label(label="", xalign=0)
+        self._ota_notes_lbl.get_style_context().add_class("ag-muted")
+        self._ota_notes_lbl.set_line_wrap(True)
+        self._ota_notes_lbl.set_no_show_all(True)
+        card_ota.pack_start(self._ota_notes_lbl, False, False, 0)
+
+        ota_btns = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        self._ota_check_btn = Gtk.Button(label="Verificar atualizacoes")
+        self._ota_check_btn.get_style_context().add_class("ag-btn")
+        self._ota_check_btn.connect("clicked", lambda _b: self.on_check_updates())
+        ota_btns.pack_start(self._ota_check_btn, False, False, 0)
+
+        self._ota_install_btn = Gtk.Button(label="Baixar e instalar atualizacao")
+        self._ota_install_btn.get_style_context().add_class("ag-btn")
+        self._ota_install_btn.get_style_context().add_class("ag-btn-primary")
+        self._ota_install_btn.set_no_show_all(True)
+        self._ota_install_btn.connect("clicked", lambda _b: self.on_install_update())
+        ota_btns.pack_start(self._ota_install_btn, False, False, 0)
+        card_ota.pack_start(ota_btns, False, False, 0)
+
+        wrap.pack_start(card_ota, False, False, 0)
+
+        b_quit = Gtk.Button(label="Encerrar aplicativo")
+        b_quit.get_style_context().add_class("ag-btn")
+        b_quit.get_style_context().add_class("ag-btn-danger")
+        b_quit.set_halign(Gtk.Align.START)
+        b_quit.connect("clicked", lambda _b: self.on_quit())
+        wrap.pack_start(b_quit, False, False, 6)
+        return wrap
+
+    def show_page(self, page: str) -> None:
+        self._active_page = page
+        self._stack.set_visible_child_name(page)
+        for key, btn in self._nav_buttons.items():
+            ctx = btn.get_style_context()
+            if key == page:
+                ctx.add_class("ag-nav-btn-active")
+            else:
+                ctx.remove_class("ag-nav-btn-active")
+
+    def present_page(self, page: str = "accounts") -> None:
+        self.show_all()
+        if not self._banner_state:
+            self._banner_box.hide()
+        if not self._selected_email:
+            self._detail_pane.hide()
+        if not (self._payload and len(self._payload.get("accounts") or []) >= 2):
+            self._best_strip.hide()
+        if self._settings.get("window_chart_style") != "table":
+            self._table_header.hide()
+        if not (self._release_info and self._release_info.has_update):
+            self._ota_install_btn.hide()
+            self._ota_notes_lbl.hide()
+        self._sync_style_visibility()
+        self.show_page(page)
+        self.present()
+
+    def _sync_filter_buttons(self) -> None:
+        for key, btn in self._filter_btns.items():
+            ctx = btn.get_style_context()
+            if key == self._status_filter:
+                ctx.add_class("ag-filter-chip-active")
+            else:
+                ctx.remove_class("ag-filter-chip-active")
+
+    def _sync_theme_controls(self) -> None:
+        cur_mode = str(self._settings.get("appearance_mode", "system"))
+        cur_theme = str(self._settings.get("theme_id", "antigravity-slate"))
+        for mk, btn in self._mode_btns.items():
+            ctx = btn.get_style_context()
+            if mk == cur_mode:
+                ctx.add_class("ag-filter-chip-active")
+            else:
+                ctx.remove_class("ag-filter-chip-active")
+        for tk, btn in self._theme_cards.items():
+            ctx = btn.get_style_context()
+            if tk == cur_theme:
+                ctx.add_class("ag-style-card-active")
+            else:
+                ctx.remove_class("ag-style-card-active")
+
+    def _on_pick_mode(self, mode_key: str) -> None:
+        self._settings["appearance_mode"] = mode_key
+        self._sync_theme_controls()
+        self.on_theme_change(str(self._settings.get("theme_id", "antigravity-slate")), mode_key)
+
+    def _on_pick_theme(self, theme_id: str) -> None:
+        self._settings["theme_id"] = theme_id
+        self._sync_theme_controls()
+        self.on_theme_change(theme_id, str(self._settings.get("appearance_mode", "system")))
+
+    def sync_appearance_settings(self, theme_id: str, mode: str) -> None:
+        self._settings["theme_id"] = theme_id
+        self._settings["appearance_mode"] = mode
+        self._sync_theme_controls()
+        self.queue_draw()
+
+    def _sync_style_visibility(self) -> None:
+        same = bool(self._settings.get("same_chart_style", True))
+        self._style_same_box.set_visible(same)
+        self._style_split_box.set_visible(not same)
+        if same:
+            self._style_same_box.show_all()
+        else:
+            self._style_split_box.show_all()
+        cur_tray = str(self._settings.get("tray_chart_style", "circular"))
+        cur_win = str(self._settings.get("window_chart_style", "circular"))
+        for mapping, active_key in (
+            (self._style_cards_same, cur_win),
+            (self._style_cards_tray, cur_tray),
+            (self._style_cards_win, cur_win),
+        ):
+            for key, btn in mapping.items():
+                ctx = btn.get_style_context()
+                if key == active_key:
+                    ctx.add_class("ag-style-card-active")
+                else:
+                    ctx.remove_class("ag-style-card-active")
+
+    def _on_same_style_toggled(self, chk: Gtk.CheckButton) -> None:
+        same = chk.get_active()
+        updates: Dict[str, Any] = {"same_chart_style": same}
+        if same:
+            updates["tray_chart_style"] = self._settings.get("window_chart_style", "circular")
+        self._settings.update(updates)
+        self._sync_style_visibility()
+        self.on_settings_change(updates)
+        self._render_accounts_grid()
+
+    def _on_pick_style(self, target: str, style_key: str) -> None:
+        updates: Dict[str, Any] = {}
+        if target == "same":
+            updates = {"tray_chart_style": style_key, "window_chart_style": style_key}
+        elif target == "tray":
+            updates = {"tray_chart_style": style_key}
+        else:
+            updates = {"window_chart_style": style_key}
+        self._settings.update(updates)
+        self._last_cols = 0
+        self._sync_style_visibility()
+        self.on_settings_change(updates)
+        self._render_accounts_grid()
+
+    def _on_cfg_interval_changed(self, combo: Gtk.ComboBoxText) -> None:
         aid = combo.get_active_id()
         if aid:
             secs = int(aid)
             self._settings["refresh_interval_sec"] = secs
             self.on_settings_change({"refresh_interval_sec": secs})
 
-    def _on_sort_changed(self, combo: Gtk.ComboBoxText) -> None:
-        if self._suppress_combo_signals:
-            return
-        key = combo.get_active_id()
-        if key:
-            self._settings["sort_by"] = key
-            self.on_settings_change({"sort_by": key})
-            if self._payload:
-                self._render_payload()
-
-    def _on_search_changed(self, entry: Gtk.SearchEntry) -> None:
-        self._search_text = entry.get_text().strip().lower()
-        if self._payload:
-            self._render_payload()
+    def _on_argon_toggled(self, chk: Gtk.CheckButton) -> None:
+        val = chk.get_active()
+        self._settings["show_argon_in_pro"] = val
+        self.on_settings_change({"show_argon_in_pro": val})
+        self._render_accounts_grid()
 
     def _on_autostart_toggled(self, chk: Gtk.CheckButton) -> None:
         enabled = chk.get_active()
         autostart.set_autostart_enabled(enabled)
+        self._settings["autostart"] = enabled
         self.on_settings_change({"autostart": enabled})
 
-    def _on_countdown_tick(self) -> bool:
-        if not self.get_visible() or not self._payload:
-            return True
-        # Evita destruir widgets durante edição de apelido ou confirmação de remoção.
-        if self._editing_label or self._confirm_delete:
-            self._update_timing_label()
-            return True
-        focused = self.get_focus()
-        if isinstance(focused, Gtk.Entry) and focused is not self._search_entry:
-            self._update_timing_label()
-            return True
-        self._render_payload()
-        return True
+    def _on_ota_auto_toggled(self, chk: Gtk.CheckButton) -> None:
+        val = chk.get_active()
+        self._settings["check_updates_on_start"] = val
+        self.on_settings_change({"check_updates_on_start": val})
 
-    def set_busy(self, busy: bool, next_refresh_ts: float = 0.0) -> None:
+    def _on_sort_changed(self, combo: Gtk.ComboBoxText) -> None:
+        key = combo.get_active_id()
+        if key:
+            self._settings["sort_by"] = key
+            self.on_settings_change({"sort_by": key})
+            self._render_accounts_grid()
+
+    def _on_search_changed(self, entry: Gtk.SearchEntry) -> None:
+        self._search_text = entry.get_text().strip().lower()
+        self._render_accounts_grid()
+
+    def _set_filter(self, key: str) -> None:
+        self._status_filter = key
+        self._sync_filter_buttons()
+        self._render_accounts_grid()
+
+    def _select_best_account(self, _btn: Gtk.Button) -> None:
+        if self._payload and self._payload.get("best_account"):
+            self._selected_email = str(self._payload["best_account"])
+            self._render_detail_pane()
+            self._render_accounts_grid()
+
+    def set_busy(self, busy: bool) -> None:
         self._busy = busy
-        if next_refresh_ts:
-            self._next_refresh_ts = next_refresh_ts
         if not self.demo_mode:
             self._refresh_btn.set_sensitive(not busy)
-            self._refresh_btn.set_label("⟳ Coletando…" if busy else "↻ Atualizar")
-        self._update_timing_label()
+            self._refresh_btn.set_label("Atualizando..." if busy else "Atualizar agora")
 
     def show_banner(self, kind: str, text: str, *, show_cancel: bool = False, auto_hide_sec: int = 0) -> None:
         self._banner_state = (kind, text, show_cancel)
@@ -425,435 +1388,378 @@ class QuotaPopupWindow(Gtk.Window):
         self._banner_box.show()
         self._banner_lbl.show()
         if auto_hide_sec > 0:
-            expected_text = text
-
-            def _hide() -> bool:
-                if self._banner_state and self._banner_state[1] == expected_text:
-                    self.clear_banner()
-                return False
-
-            GLib.timeout_add_seconds(auto_hide_sec, _hide)
+            expected = text
+            GLib.timeout_add_seconds(
+                auto_hide_sec,
+                lambda: (self.clear_banner() if self._banner_state and self._banner_state[1] == expected else None, False)[1],
+            )
 
     def clear_banner(self) -> None:
         self._banner_state = None
         self._banner_box.hide()
 
-    def update_payload(self, payload: Dict[str, Any], next_refresh_ts: float = 0.0) -> None:
+    def set_ota_status(self, message: str, *, busy: bool = False, release: Optional[updater.ReleaseInfo] = None) -> None:
+        self._ota_busy = busy
+        self._ota_status_text = message
+        self._ota_status_lbl.set_text(message)
+        self._ota_check_btn.set_sensitive(not busy)
+        if release is not None:
+            self._release_info = release
+        if self._release_info and self._release_info.has_update:
+            self._sidebar_ota_lbl.set_text(f"Nova versao: v{self._release_info.version}")
+            self._ota_install_btn.set_sensitive(not busy and bool(self._release_info.deb_url))
+            self._ota_install_btn.show()
+            if self._release_info.notes:
+                self._ota_notes_lbl.set_text(self._release_info.notes[:480])
+                self._ota_notes_lbl.show()
+        else:
+            self._sidebar_ota_lbl.set_text("")
+            self._ota_install_btn.hide()
+            self._ota_notes_lbl.hide()
+
+    def update_payload(self, payload: Dict[str, Any]) -> None:
         self._payload = payload
-        if next_refresh_ts:
-            self._next_refresh_ts = next_refresh_ts
-        self._render_payload()
+        s = payload.get("summary") or {}
+        self._sidebar_status_lbl.set_text(f"{s.get('total', 0)} contas · {s.get('ok', 0)} OK")
+        self._render_accounts_grid()
+        if self._selected_email:
+            self._render_detail_pane()
 
-    def position_near(self, anchor: Optional[Tuple[int, int]]) -> None:
-        display = Gdk.Display.get_default()
-        if display is None:
-            return
-        win_w, win_h = self.get_size()
-        if win_w < 200:
-            win_w, win_h = 580, 660
-
-        if anchor:
-            ax, ay = anchor
-            monitor = display.get_monitor_at_point(ax, ay)
-        else:
-            monitor = display.get_primary_monitor() or display.get_monitor(0)
-        if monitor is None:
-            return
-        wa = monitor.get_workarea()
-
-        if anchor:
-            x = anchor[0] - win_w // 2
-            # Painel embaixo (Zorin padrão) -> abre acima; painel em cima -> abre abaixo.
-            if anchor[1] > wa.y + wa.height // 2:
-                y = anchor[1] - win_h - 10
-            else:
-                y = anchor[1] + 28
-        else:
-            x = wa.x + wa.width - win_w - 16
-            y = wa.y + wa.height - win_h - 16
-
-        x = max(wa.x + 8, min(x, wa.x + wa.width - win_w - 8))
-        y = max(wa.y + 8, min(y, wa.y + wa.height - win_h - 8))
-        self.move(x, y)
-
-    def toggle_at(self, anchor: Optional[Tuple[int, int]] = None) -> None:
-        if self.get_visible():
-            self.hide()
-        else:
-            self.show_all()
-            if not self._banner_state:
-                self._banner_box.hide()
-            self.position_near(anchor)
-            self.present()
-
-    def _clear_box(self, box: Gtk.Box) -> None:
-        for child in box.get_children():
-            box.remove(child)
-
-    def _make_chip(self, text: str, css_class: str = "") -> Gtk.Label:
-        lbl = Gtk.Label(label=text)
-        lbl.set_valign(Gtk.Align.CENTER)
-        lbl.set_halign(Gtk.Align.CENTER)
-        ctx = lbl.get_style_context()
-        ctx.add_class("ag-chip")
-        if css_class:
-            ctx.add_class(css_class)
-        return lbl
-
-    def _update_timing_label(self) -> None:
+    def _filtered_accounts(self) -> List[Dict[str, Any]]:
         if not self._payload:
-            self._timing_lbl.set_text("Aguardando primeira leitura…")
-            return
-        last_str = format_short_time(self._payload.get("last_refresh_at") or self._payload.get("generated_at"))
-        parts = [f"Última leitura: {last_str}"]
-        if self._busy:
-            parts.append("Atualizando…")
-        elif self._next_refresh_ts > time.time():
-            rem = max(0, int(self._next_refresh_ts - time.time()))
-            mins, secs = divmod(rem, 60)
-            parts.append(f"Próxima em {mins}:{secs:02d}")
-        best = self._payload.get("best_account")
-        if best:
-            parts.append(f"Melhor livre: {best}")
-        self._timing_lbl.set_text("  ·  ".join(parts))
+            return []
+        accs = store.sort_account_snapshots(
+            list(self._payload.get("accounts") or []),
+            str(self._settings.get("sort_by", "best_quota")),
+        )
+        out: List[Dict[str, Any]] = []
+        for a in accs:
+            st = a.get("status", "")
+            is_stale = bool(a.get("is_stale"))
+            if self._status_filter == "ok" and st != "ok":
+                continue
+            if self._status_filter == "cache" and not is_stale:
+                continue
+            if self._status_filter == "no_quota" and st != "no_quota":
+                continue
+            if self._status_filter == "relogin" and st != "needs_relogin":
+                continue
+            if self._search_text:
+                q = self._search_text
+                hay = f"{a.get('email','')} {a.get('label','')} {a.get('plan_name','')} {st}".lower()
+                if q not in hay:
+                    continue
+            out.append(a)
+        return out
 
-    def _make_window_bar(self, title: str, win_data: Optional[Dict[str, Any]]) -> Gtk.Box:
-        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
-        head = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4)
-
-        lbl = Gtk.Label(label=title, xalign=0)
-        lbl.get_style_context().add_class("ag-bar-label")
-        head.pack_start(lbl, True, True, 0)
-
-        pct: Optional[float] = None
-        reset_txt = "N/D"
-        if isinstance(win_data, dict):
-            raw_pct = win_data.get("remaining_pct")
-            if raw_pct is not None:
-                pct = float(raw_pct)
-            reset_txt = format_reset_text(win_data.get("reset_time"))
-
-        val_lbl = Gtk.Label(label=f"{pct:.0f}%" if pct is not None else "N/D", xalign=1)
-        val_lbl.get_style_context().add_class("ag-bar-value")
-        head.pack_end(val_lbl, False, False, 0)
-        box.pack_start(head, False, False, 0)
-
-        bar = Gtk.ProgressBar()
-        bar.set_fraction(0.0 if pct is None else max(0.0, min(1.0, pct / 100.0)))
-        bar.get_style_context().add_class(_bar_style_class(pct))
-        box.pack_start(bar, False, False, 0)
-
-        rst = Gtk.Label(label=reset_txt, xalign=0)
-        rst.get_style_context().add_class("ag-meta")
-        rst.set_ellipsize(Pango.EllipsizeMode.END)
-        box.pack_start(rst, False, False, 0)
-        return box
-
-    def _render_account_card(self, acc: Dict[str, Any]) -> Gtk.Widget:
+    def _render_account_card(self, acc: Dict[str, Any], style: str) -> Gtk.Widget:
         email = str(acc.get("email") or "")
-        label = str(acc.get("label") or "").strip()
-        status = acc.get("status", "pending")
         is_best = bool(acc.get("is_best"))
+        is_sel = email == self._selected_email
+        status = acc.get("status", "pending")
         groups = acc.get("groups") or {}
-        err_msg = acc.get("error_message")
+        show_argon = bool(self._settings.get("show_argon_in_pro", True))
 
-        card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=5)
+        if style == "table":
+            row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+            row.set_hexpand(True)
+            row.get_style_context().add_class("ag-compact-table-row")
+            if is_best:
+                row.get_style_context().add_class("ag-compact-table-row-best")
+            if is_sel:
+                row.get_style_context().add_class("ag-card-selected")
+
+            nm = Gtk.Label(label=short_email_name(acc), xalign=0)
+            nm.get_style_context().add_class("ag-compact-name")
+            nm.set_ellipsize(Pango.EllipsizeMode.END)
+            nm.set_tooltip_text(email)
+            row.pack_start(nm, True, True, 0)
+
+            pl = Gtk.Label(label=short_plan_name(acc.get("plan_name"), acc.get("tier")) or "N/D", xalign=0.5)
+            pl.get_style_context().add_class("ag-compact-sub")
+            pl.set_size_request(52, -1)
+            row.pack_start(pl, False, False, 0)
+
+            st_txt, st_cls, _ = status_info(acc)
+            sl = Gtk.Label(label=st_txt, xalign=0.5)
+            sl.get_style_context().add_class("ag-compact-sub")
+            sl.get_style_context().add_class(st_cls)
+            sl.set_size_request(62, -1)
+            row.pack_start(sl, False, False, 0)
+
+            gm = _extract_group_metrics(groups.get("gemini") or {}, show_argon=False, compact=False, table_mode=True)
+            cm = _extract_group_metrics(groups.get("claude_gpt") or {}, show_argon=False, compact=False, table_mode=True)
+            row.pack_start(charts.build_group_widget("table", gm + cm, compact=False), False, False, 0)
+
+            rst = Gtk.Label(label=_earliest_reset_for_account(acc) or "N/D", xalign=1)
+            rst.get_style_context().add_class("ag-compact-sub")
+            rst.set_size_request(52, -1)
+            row.pack_end(rst, False, False, 0)
+
+            ev = Gtk.EventBox()
+            ev.add(row)
+            ev.connect("button-press-event", lambda _w, _e, em=email: self._select_account(em))
+            return ev
+
+        card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         ctx = card.get_style_context()
         ctx.add_class("ag-card")
         if is_best:
             ctx.add_class("ag-card-best")
+        if is_sel:
+            ctx.add_class("ag-card-selected")
         elif status in ("needs_relogin", "location_unsupported"):
             ctx.add_class("ag-card-err")
 
-        # Linha superior: apelido/e-mail + chips + expand
         top = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
-        name_col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
-        display_title = f"{label}  ({email})" if label else email
-        email_lbl = Gtk.Label(label=display_title, xalign=0)
-        email_lbl.get_style_context().add_class("ag-email")
-        email_lbl.set_ellipsize(Pango.EllipsizeMode.MIDDLE)
-        name_col.pack_start(email_lbl, False, False, 0)
-        top.pack_start(name_col, True, True, 0)
+        em_lbl = Gtk.Label(label=str(acc.get("label") or email), xalign=0)
+        em_lbl.get_style_context().add_class("ag-email")
+        em_lbl.set_ellipsize(Pango.EllipsizeMode.END)
+        em_lbl.set_tooltip_text(email)
+        top.pack_start(em_lbl, True, True, 0)
 
         if is_best:
-            top.pack_start(self._make_chip("Melhor livre", "ag-chip-best"), False, False, 0)
-        if acc.get("plan_name"):
-            top.pack_start(self._make_chip(str(acc["plan_name"]), "ag-chip-plan"), False, False, 0)
-        badge_txt, badge_cls = _status_badge(acc)
-        top.pack_start(self._make_chip(badge_txt, badge_cls), False, False, 0)
-
-        is_expanded = email in self._expanded
-        exp_btn = Gtk.Button(label="▴" if is_expanded else "▾")
-        exp_btn.get_style_context().add_class("ag-btn")
-        exp_btn.get_style_context().add_class("ag-btn-ghost")
-        exp_btn.set_tooltip_text("Ver detalhes, modelos e ações da conta")
-        exp_btn.get_accessible().set_name(
-            f"Recolher detalhes de {email}" if is_expanded else f"Expandir detalhes de {email}"
-        )
-        exp_btn.connect("clicked", lambda _b, em=email: self._toggle_expand(em))
-        top.pack_end(exp_btn, False, False, 0)
+            top.pack_start(_make_chip("Melhor livre", "ag-chip-best"), False, False, 0)
+        plan = short_plan_name(acc.get("plan_name"), acc.get("tier"))
+        if plan:
+            top.pack_start(_make_chip(plan, "ag-chip-plan"), False, False, 0)
+        st_txt, _, st_chip = status_info(acc)
+        top.pack_start(_make_chip(st_txt, st_chip), False, False, 0)
         card.pack_start(top, False, False, 0)
 
-        # Barras de cota Gemini e Claude / GPT
         if groups:
-            grid = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=14)
-            gem = groups.get("gemini") or {}
-            c3p = groups.get("claude_gpt") or {}
+            grid_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+            gem_col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+            gt = Gtk.Label(label="GEMINI", xalign=0)
+            gt.get_style_context().add_class("ag-group-title")
+            gem_col.pack_start(gt, False, False, 0)
+            gem_m = _extract_group_metrics(groups.get("gemini") or {}, show_argon=show_argon, compact=False)
+            gem_col.pack_start(charts.build_group_widget(style, gem_m, compact=False), False, False, 0)
+            grid_box.pack_start(gem_col, True, True, 0)
 
-            gem_col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=5)
-            gem_t = Gtk.Label(label="GEMINI", xalign=0)
-            gem_t.get_style_context().add_class("ag-group-title")
-            gem_col.pack_start(gem_t, False, False, 0)
-            w5_label = "Modelo" if gem.get("window_5h", {}).get("window") == "model" else "5 horas"
-            gem_col.pack_start(self._make_window_bar(w5_label, gem.get("window_5h")), False, False, 0)
-            if gem.get("window_weekly"):
-                gem_col.pack_start(self._make_window_bar("Semanal", gem.get("window_weekly")), False, False, 0)
-            if gem.get("argon_weekly"):
-                gem_col.pack_start(self._make_window_bar("Argon Wk", gem.get("argon_weekly")), False, False, 0)
-            grid.pack_start(gem_col, True, True, 0)
+            c3p_col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+            ct = Gtk.Label(label="CLAUDE / GPT", xalign=0)
+            ct.get_style_context().add_class("ag-group-title")
+            c3p_col.pack_start(ct, False, False, 0)
+            c3p_m = _extract_group_metrics(groups.get("claude_gpt") or {}, show_argon=False, compact=False)
+            c3p_col.pack_start(charts.build_group_widget(style, c3p_m, compact=False), False, False, 0)
+            grid_box.pack_start(c3p_col, True, True, 0)
+            card.pack_start(grid_box, False, False, 0)
+        elif acc.get("error_message"):
+            er = Gtk.Label(label=str(acc["error_message"]), xalign=0)
+            er.get_style_context().add_class("ag-subtitle")
+            er.set_line_wrap(True)
+            card.pack_start(er, False, False, 0)
 
-            c3p_col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=5)
-            c3p_t = Gtk.Label(label="CLAUDE / GPT", xalign=0)
-            c3p_t.get_style_context().add_class("ag-group-title")
-            c3p_col.pack_start(c3p_t, False, False, 0)
-            c5_label = "Modelo" if c3p.get("window_5h", {}).get("window") == "model" else "5 horas"
-            c3p_col.pack_start(self._make_window_bar(c5_label, c3p.get("window_5h")), False, False, 0)
-            if c3p.get("window_weekly"):
-                c3p_col.pack_start(self._make_window_bar("Semanal", c3p.get("window_weekly")), False, False, 0)
-            grid.pack_start(c3p_col, True, True, 0)
+        ev = Gtk.EventBox()
+        ev.add(card)
+        ev.connect("button-press-event", lambda _w, _e, em=email: self._select_account(em))
+        return ev
 
-            card.pack_start(grid, False, False, 0)
+    def _select_account(self, email: str) -> None:
+        self._selected_email = email
+        self._editing_label = False
+        self._confirm_delete = False
+        self._render_detail_pane()
+        self._render_accounts_grid()
 
-        # Aviso de erro ou cache por conta sem afetar as demais
-        if err_msg:
-            note_parts = [str(err_msg)]
-            if acc.get("is_stale") and acc.get("last_fetched_at"):
-                note_parts.append(f"(última leitura: {format_short_time(acc.get('last_fetched_at'))})")
-            err_lbl = Gtk.Label(label=" ".join(note_parts), xalign=0)
-            err_lbl.get_style_context().add_class("ag-meta")
-            err_lbl.set_line_wrap(True)
-            card.pack_start(err_lbl, False, False, 0)
+    def _render_accounts_grid(self) -> None:
+        if not self._payload:
+            return
+        style = str(self._settings.get("window_chart_style", "circular"))
+        cols = self._compute_cols()
+        self._last_cols = cols
+        self._flow_box.set_min_children_per_line(cols)
+        self._flow_box.set_max_children_per_line(cols)
+        self._flow_box.set_row_spacing(0 if style == "table" else 10)
+        self._flow_box.set_column_spacing(0 if style == "table" else 10)
 
-        if status == "needs_relogin" and not self.demo_mode:
-            rel_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
-            relog_btn = Gtk.Button(label="Refazer login desta conta")
-            relog_btn.get_style_context().add_class("ag-btn")
-            relog_btn.get_style_context().add_class("ag-btn-primary")
-            relog_btn.get_style_context().add_class("ag-btn-small")
-            relog_btn.connect("clicked", lambda _b, em=email: self.on_add_account(em))
-            rel_row.pack_start(relog_btn, False, False, 0)
-            card.pack_start(rel_row, False, False, 0)
+        # Atualiza contagem nos chips de filtro.
+        s = self._payload.get("summary") or {}
+        counts = {
+            "all": s.get("total", 0),
+            "ok": s.get("ok", 0),
+            "cache": s.get("stale", 0),
+            "no_quota": s.get("no_quota", 0),
+            "relogin": s.get("needs_relogin", 0),
+        }
+        for key, lbl in FILTER_OPTIONS:
+            self._filter_btns[key].set_label(f"{lbl} ({counts[key]})" if key in ("all", "ok") or counts[key] else lbl)
 
-        # Área expandida (modelos + ações)
-        if is_expanded:
-            details = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=5)
-            details.get_style_context().add_class("ag-details")
+        best_email = self._payload.get("best_account")
+        all_accs = self._payload.get("accounts") or []
+        if best_email and len(all_accs) >= 2:
+            best_acc = next((a for a in all_accs if a.get("email") == best_email), None)
+            if best_acc:
+                g = best_acc.get("groups") or {}
+                g5 = (g.get("gemini") or {}).get("window_5h", {}).get("remaining_pct")
+                gw = (g.get("gemini") or {}).get("window_weekly", {}).get("remaining_pct")
+                c5 = (g.get("claude_gpt") or {}).get("window_5h", {}).get("remaining_pct")
+                self._best_strip_lbl.set_markup(
+                    f"<b>Melhor livre:</b> {GLib.markup_escape_text(best_email)}  ·  "
+                    f"Gemini 5h: {charts.fmt_pct(g5)}  ·  Sem: {charts.fmt_pct(gw)}  ·  Claude 5h: {charts.fmt_pct(c5)}"
+                )
+                self._best_strip.show_all()
+        else:
+            self._best_strip.hide()
 
-            meta_line = Gtk.Label(
-                label=(
-                    f"Fonte: {acc.get('data_source') or 'N/D'}  ·  "
-                    f"Leitura: {format_short_time(acc.get('last_fetched_at'))}  ·  "
-                    f"Auth: {acc.get('auth_source') or 'oauth'}"
-                ),
-                xalign=0,
-            )
-            meta_line.get_style_context().add_class("ag-meta")
-            details.pack_start(meta_line, False, False, 0)
+        _clear_box(self._table_header)
+        if style == "table":
+            lbl_a = Gtk.Label(label="CONTA", xalign=0)
+            lbl_a.get_style_context().add_class("ag-group-title")
+            self._table_header.pack_start(lbl_a, True, True, 0)
+            for txt, width in (("PLANO", 52), ("STATUS", 62), ("G 5h", 54), ("G Sem", 54), ("C 5h", 54), ("C Sem", 54), ("RESET", 52)):
+                lb = Gtk.Label(label=txt, xalign=0.5)
+                lb.get_style_context().add_class("ag-group-title")
+                lb.set_size_request(width, -1)
+                self._table_header.pack_start(lb, False, False, 0)
+            self._table_header.show_all()
+        else:
+            self._table_header.hide()
 
-            models = acc.get("models") or []
-            if models:
-                mh = Gtk.Label(label=f"Modelos ({len(models)}):", xalign=0)
-                mh.get_style_context().add_class("ag-group-title")
-                details.pack_start(mh, False, False, 0)
-                for m in models[:12]:
-                    mrow = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
-                    ml = Gtk.Label(label=str(m.get("display_name") or m.get("model_id")), xalign=0)
-                    ml.get_style_context().add_class("ag-model-row")
-                    ml.set_ellipsize(Pango.EllipsizeMode.END)
-                    mp = m.get("remaining_pct")
-                    mr = Gtk.Label(label=f"{mp:.0f}%" if mp is not None else "N/D", xalign=1)
-                    mr.get_style_context().add_class("ag-bar-value")
-                    mrow.pack_start(ml, True, True, 0)
-                    mrow.pack_end(mr, False, False, 0)
-                    details.pack_start(mrow, False, False, 0)
+        _clear_box(self._flow_box)
+        accounts = self._filtered_accounts()
+        if not accounts:
+            msg = "Nenhuma conta cadastrada ainda. Clique em + Adicionar conta." if not all_accs else "Nenhuma conta corresponde ao filtro atual."
+            empty = Gtk.Label(label=msg)
+            empty.get_style_context().add_class("ag-subtitle")
+            empty.set_margin_top(24)
+            self._flow_box.add(empty)
+        else:
+            for acc in accounts:
+                self._flow_box.add(self._render_account_card(acc, style))
+        self._flow_box.show_all()
 
-            if self._editing_label == email and not self.demo_mode:
-                edit_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+    def _render_detail_pane(self) -> None:
+        _clear_box(self._detail_pane)
+        if not self._selected_email or not self._payload:
+            self._detail_pane.hide()
+            return
+        acc = next((a for a in self._payload.get("accounts") or [] if a.get("email") == self._selected_email), None)
+        if not acc:
+            self._selected_email = None
+            self._detail_pane.hide()
+            return
+        email = str(acc["email"])
+
+        head = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        ht = Gtk.Label(label="Detalhes da conta", xalign=0)
+        ht.get_style_context().add_class("ag-section-title")
+        head.pack_start(ht, True, True, 0)
+        btn_x = _make_icon_button("window-close-symbolic", "Fechar painel de detalhes", "ag-btn-ghost")
+        btn_x.connect("clicked", lambda _b: (setattr(self, "_selected_email", None), self._detail_pane.hide(), self._render_accounts_grid()))
+        head.pack_end(btn_x, False, False, 0)
+        self._detail_pane.pack_start(head, False, False, 0)
+
+        em_lbl = Gtk.Label(label=email, xalign=0)
+        em_lbl.get_style_context().add_class("ag-email")
+        em_lbl.set_line_wrap(True)
+        em_lbl.set_selectable(True)
+        self._detail_pane.pack_start(em_lbl, False, False, 0)
+
+        st_txt, _, st_cls = status_info(acc)
+        chips = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        if acc.get("plan_name"):
+            chips.pack_start(_make_chip(str(acc["plan_name"]), "ag-chip-plan"), False, False, 0)
+        chips.pack_start(_make_chip(st_txt, st_cls), False, False, 0)
+        self._detail_pane.pack_start(chips, False, False, 0)
+
+        meta = Gtk.Label(
+            label=f"Fonte: {acc.get('data_source') or 'N/D'}\nLeitura: {format_short_time(acc.get('last_fetched_at'))}\nAuth: {acc.get('auth_source') or 'oauth'}",
+            xalign=0,
+        )
+        meta.get_style_context().add_class("ag-muted")
+        self._detail_pane.pack_start(meta, False, False, 0)
+
+        if acc.get("error_message"):
+            er = Gtk.Label(label=str(acc["error_message"]), xalign=0)
+            er.get_style_context().add_class("ag-subtitle")
+            er.set_line_wrap(True)
+            self._detail_pane.pack_start(er, False, False, 0)
+
+        if not self.demo_mode:
+            if self._editing_label:
+                erow = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
                 ent = Gtk.Entry()
-                ent.set_text(label)
-                ent.set_placeholder_text("Apelido da conta (opcional)")
+                ent.set_text(str(acc.get("label") or ""))
+                ent.set_placeholder_text("Apelido opcional")
                 ent.get_style_context().add_class("ag-search")
-                save_b = Gtk.Button(label="Salvar")
-                save_b.get_style_context().add_class("ag-btn")
-                save_b.get_style_context().add_class("ag-btn-primary")
-                save_b.get_style_context().add_class("ag-btn-small")
-
-                def _save(_w: Gtk.Widget, em: str = email, e: Gtk.Entry = ent) -> None:
-                    self._editing_label = None
-                    self.on_set_label(em, e.get_text())
-
-                save_b.connect("clicked", _save)
-                ent.connect("activate", _save)
-                cancel_b = Gtk.Button(label="Cancelar")
-                cancel_b.get_style_context().add_class("ag-btn")
-                cancel_b.get_style_context().add_class("ag-btn-small")
-                cancel_b.connect("clicked", lambda _b: self._cancel_edit_label())
-                edit_row.pack_start(ent, True, True, 0)
-                edit_row.pack_end(cancel_b, False, False, 0)
-                edit_row.pack_end(save_b, False, False, 0)
-                details.pack_start(edit_row, False, False, 0)
-            elif not self.demo_mode:
-                btn_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+                bsave = Gtk.Button(label="Salvar")
+                bsave.get_style_context().add_class("ag-btn")
+                bsave.get_style_context().add_class("ag-btn-primary")
+                bsave.get_style_context().add_class("ag-btn-small")
+                bsave.connect("clicked", lambda _b, em=email, e=ent: (setattr(self, "_editing_label", False), self.on_set_label(em, e.get_text())))
+                erow.pack_start(ent, True, True, 0)
+                erow.pack_end(bsave, False, False, 0)
+                self._detail_pane.pack_start(erow, False, False, 0)
+            else:
+                arow = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
                 b_ref = Gtk.Button(label="Atualizar")
                 b_ref.get_style_context().add_class("ag-btn")
                 b_ref.get_style_context().add_class("ag-btn-small")
                 b_ref.connect("clicked", lambda _b, em=email: self.on_refresh_one(em))
-                btn_row.pack_start(b_ref, False, False, 0)
+                arow.pack_start(b_ref, False, False, 0)
 
                 b_lbl = Gtk.Button(label="Apelido")
                 b_lbl.get_style_context().add_class("ag-btn")
                 b_lbl.get_style_context().add_class("ag-btn-small")
-                b_lbl.connect("clicked", lambda _b, em=email: self._start_edit_label(em))
-                btn_row.pack_start(b_lbl, False, False, 0)
+                b_lbl.connect("clicked", lambda _b: (setattr(self, "_editing_label", True), self._render_detail_pane()))
+                arow.pack_start(b_lbl, False, False, 0)
 
                 b_rel = Gtk.Button(label="Relogar")
                 b_rel.get_style_context().add_class("ag-btn")
                 b_rel.get_style_context().add_class("ag-btn-small")
                 b_rel.connect("clicked", lambda _b, em=email: self.on_add_account(em))
-                btn_row.pack_start(b_rel, False, False, 0)
+                arow.pack_start(b_rel, False, False, 0)
+                self._detail_pane.pack_start(arow, False, False, 0)
 
-                if self._confirm_delete == email:
-                    b_yes = Gtk.Button(label="Confirmar remoção")
-                    b_yes.get_style_context().add_class("ag-btn")
-                    b_yes.get_style_context().add_class("ag-btn-danger")
-                    b_yes.get_style_context().add_class("ag-btn-small")
-                    b_yes.connect("clicked", lambda _b, em=email: self._do_remove(em))
-                    b_no = Gtk.Button(label="Não")
-                    b_no.get_style_context().add_class("ag-btn")
-                    b_no.get_style_context().add_class("ag-btn-small")
-                    b_no.connect("clicked", lambda _b: self._cancel_remove())
-                    btn_row.pack_end(b_no, False, False, 0)
-                    btn_row.pack_end(b_yes, False, False, 0)
-                else:
-                    b_del = Gtk.Button(label="Remover")
-                    b_del.get_style_context().add_class("ag-btn")
-                    b_del.get_style_context().add_class("ag-btn-danger")
-                    b_del.get_style_context().add_class("ag-btn-small")
-                    b_del.connect("clicked", lambda _b, em=email: self._ask_remove(em))
-                    btn_row.pack_end(b_del, False, False, 0)
+        m_title = Gtk.Label(label="Modelos individuais", xalign=0)
+        m_title.get_style_context().add_class("ag-group-title")
+        m_title.set_margin_top(6)
+        self._detail_pane.pack_start(m_title, False, False, 0)
 
-                details.pack_start(btn_row, False, False, 0)
-
-            card.pack_start(details, False, False, 0)
-
-        return card
-
-    def _toggle_expand(self, email: str) -> None:
-        if email in self._expanded:
-            self._expanded.remove(email)
-            if self._confirm_delete == email:
-                self._confirm_delete = None
-            if self._editing_label == email:
-                self._editing_label = None
+        m_scroll = Gtk.ScrolledWindow()
+        m_scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        m_scroll.set_vexpand(True)
+        m_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3)
+        models = acc.get("models") or []
+        if models:
+            for m in models:
+                mr = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+                ml = Gtk.Label(label=str(m.get("display_name") or m.get("model_id")), xalign=0)
+                ml.get_style_context().add_class("ag-model-row")
+                ml.set_ellipsize(Pango.EllipsizeMode.END)
+                mv = Gtk.Label(label=charts.fmt_pct(m.get("remaining_pct")), xalign=1)
+                mv.get_style_context().add_class("ag-compact-sub")
+                mr.pack_start(ml, True, True, 0)
+                mr.pack_end(mv, False, False, 0)
+                m_box.pack_start(mr, False, False, 0)
         else:
-            self._expanded.add(email)
-        self._render_payload()
+            m_box.pack_start(Gtk.Label(label="Sem detalhe por modelo nesta leitura.", xalign=0), False, False, 0)
+        m_scroll.add(m_box)
+        self._detail_pane.pack_start(m_scroll, True, True, 0)
 
-    def _start_edit_label(self, email: str) -> None:
-        self._editing_label = email
-        self._render_payload()
+        if not self.demo_mode:
+            if self._confirm_delete:
+                crow = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+                by = Gtk.Button(label="Confirmar remocao")
+                by.get_style_context().add_class("ag-btn")
+                by.get_style_context().add_class("ag-btn-danger")
+                by.get_style_context().add_class("ag-btn-small")
+                by.connect("clicked", lambda _b, em=email: (setattr(self, "_confirm_delete", False), setattr(self, "_selected_email", None), self.on_remove_account(em)))
+                bn = Gtk.Button(label="Cancelar")
+                bn.get_style_context().add_class("ag-btn")
+                bn.get_style_context().add_class("ag-btn-small")
+                bn.connect("clicked", lambda _b: (setattr(self, "_confirm_delete", False), self._render_detail_pane()))
+                crow.pack_start(by, True, True, 0)
+                crow.pack_end(bn, False, False, 0)
+                self._detail_pane.pack_end(crow, False, False, 0)
+            else:
+                b_del = Gtk.Button(label="Remover conta")
+                b_del.get_style_context().add_class("ag-btn")
+                b_del.get_style_context().add_class("ag-btn-danger")
+                b_del.get_style_context().add_class("ag-btn-small")
+                b_del.connect("clicked", lambda _b: (setattr(self, "_confirm_delete", True), self._render_detail_pane()))
+                self._detail_pane.pack_end(b_del, False, False, 0)
 
-    def _cancel_edit_label(self) -> None:
-        self._editing_label = None
-        self._render_payload()
-
-    def _ask_remove(self, email: str) -> None:
-        self._confirm_delete = email
-        self._render_payload()
-
-    def _cancel_remove(self) -> None:
-        self._confirm_delete = None
-        self._render_payload()
-
-    def _do_remove(self, email: str) -> None:
-        self._confirm_delete = None
-        self._expanded.discard(email)
-        self.on_remove_account(email)
-
-    def _render_payload(self) -> None:
-        if not self._payload:
-            return
-        self._clear_box(self._summary_box)
-        self._clear_box(self._list_box)
-
-        summary = self._payload.get("summary") or {}
-        total = int(summary.get("total", 0))
-        ok_cnt = int(summary.get("ok", 0))
-        relogin_cnt = int(summary.get("needs_relogin", 0))
-        no_q_cnt = int(summary.get("no_quota", 0))
-        stale_cnt = int(summary.get("stale", 0))
-        err_cnt = int(summary.get("error", 0)) + int(summary.get("rate_limited", 0))
-
-        self._summary_box.pack_start(self._make_chip(f"{total} conta{'s' if total != 1 else ''}"), False, False, 0)
-        if ok_cnt:
-            self._summary_box.pack_start(self._make_chip(f"{ok_cnt} OK", "ag-chip-ok"), False, False, 0)
-        if stale_cnt:
-            self._summary_box.pack_start(self._make_chip(f"{stale_cnt} cache", "ag-chip-warn"), False, False, 0)
-        if no_q_cnt:
-            self._summary_box.pack_start(self._make_chip(f"{no_q_cnt} sem cota", "ag-chip-warn"), False, False, 0)
-        if relogin_cnt:
-            self._summary_box.pack_start(self._make_chip(f"{relogin_cnt} relogar", "ag-chip-err"), False, False, 0)
-        elif err_cnt and not stale_cnt:
-            self._summary_box.pack_start(self._make_chip(f"{err_cnt} erro", "ag-chip-err"), False, False, 0)
-
-        self._update_timing_label()
-
-        raw_accounts: List[Dict[str, Any]] = list(self._payload.get("accounts") or [])
-        sort_by = str(self._settings.get("sort_by", "best_quota"))
-        accounts = store.sort_account_snapshots(raw_accounts, sort_by)
-
-        if self._search_text:
-            q = self._search_text
-            accounts = [
-                a
-                for a in accounts
-                if q in str(a.get("email", "")).lower()
-                or q in str(a.get("label", "")).lower()
-                or q in str(a.get("plan_name", "")).lower()
-                or q in str(a.get("status", "")).lower()
-            ]
-
-        if not raw_accounts:
-            empty = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
-            empty.get_style_context().add_class("ag-empty")
-            t = Gtk.Label(label="Nenhuma conta cadastrada ainda")
-            t.get_style_context().add_class("ag-title")
-            s = Gtk.Label(
-                label=(
-                    "Clique em '+ Adicionar conta' para conectar cada conta Google via navegador,\n"
-                    "ou em 'Importar local' para ler a sessão já aberta no Antigravity."
-                )
-            )
-            s.set_justify(Gtk.Justification.CENTER)
-            s.get_style_context().add_class("ag-subtitle")
-            empty.pack_start(t, False, False, 0)
-            empty.pack_start(s, False, False, 0)
-            self._list_box.pack_start(empty, False, False, 8)
-        elif not accounts:
-            lbl = Gtk.Label(label=f"Nenhuma conta corresponde a '{self._search_text}'.")
-            lbl.get_style_context().add_class("ag-subtitle")
-            lbl.set_margin_top(24)
-            self._list_box.pack_start(lbl, False, False, 0)
-        else:
-            for acc in accounts:
-                self._list_box.pack_start(self._render_account_card(acc), False, False, 0)
-
-        self._summary_box.show_all()
-        self._list_box.show_all()
-
-
-def open_path_in_desktop(path: Path) -> None:
-    try:
-        subprocess.Popen(["xdg-open", str(path)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    except OSError:
-        pass
+        self._detail_pane.show_all()

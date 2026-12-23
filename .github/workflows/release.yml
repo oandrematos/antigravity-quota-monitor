@@ -1,0 +1,43 @@
+name: Release DEB
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-release:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install build/runtime deps for icon rendering and tests
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3-gi python3-cairo gir1.2-gtk-3.0 gir1.2-gdkpixbuf-2.0 librsvg2-common dpkg
+
+      - name: Run unit tests
+        run: |
+          XDG_STATE_HOME="$(mktemp -d)" python3 -m unittest discover -s tests -v
+
+      - name: Build DEB package and SHA256SUMS
+        run: |
+          chmod +x packaging/build-deb.sh bin/antigravity-quota-monitor
+          ./packaging/build-deb.sh
+          cd dist
+          sha256sum *.deb > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/*.deb
+            dist/SHA256SUMS.txt
+          generate_release_notes: true

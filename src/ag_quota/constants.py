@@ -7,8 +7,19 @@ from pathlib import Path
 
 APP_ID = "antigravity-quota-monitor"
 APP_NAME = "Antigravity Quota Monitor"
-APP_VERSION = "1.0.0"
+APP_VERSION = "1.1.0"
 SCHEMA_VERSION = 1
+GITHUB_REPO = "oandrematos/antigravity-quota-monitor"
+
+CHART_STYLES = (
+    ("circular", "Circular", "Aneis compactos (padrao no popup)"),
+    ("horizontal", "Horizontal", "Barras enxutas sem linha extra de reset"),
+    ("vertical", "Vertical", "Colunas estilo equalizador lado a lado"),
+    ("gauge", "Semi-anel", "Arco de 180 graus compacto"),
+    ("segmented", "Segmentado", "Blocos em degraus (5 no popup, 10 na janela)"),
+    ("table", "Tabela densa", "Micro-barras de 4px (11+ contas no popup)"),
+)
+VALID_CHART_STYLES = tuple(k for k, _, _ in CHART_STYLES)
 
 # Endpoints oficiais somente leitura (ordem de prioridade validada em campo).
 CLOUDCODE_BASE_URLS = (
@@ -89,6 +100,10 @@ def data_dir() -> Path:
 
 def state_dir() -> Path:
     return _xdg_dir("XDG_STATE_HOME", ".local/state")
+
+
+def updates_cache_dir() -> Path:
+    return _xdg_dir("XDG_CACHE_HOME", ".cache") / "updates"
 
 
 def accounts_file() -> Path:

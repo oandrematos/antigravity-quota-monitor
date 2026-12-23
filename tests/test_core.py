@@ -14,7 +14,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
-from ag_quota import cloudcode, oauth, security, store  # noqa: E402
+from ag_quota import cloudcode, oauth, security, store, updater  # noqa: E402
 
 
 class TestSecurity(unittest.TestCase):
@@ -260,6 +260,78 @@ class TestOAuthPKCE(unittest.TestCase):
         self.assertEqual(captured.get("cb_status"), 200)
         self.assertEqual(res["email"], "teste@example.com")
         self.assertEqual(res["source"], "oauth")
+
+
+class TestUpdater(unittest.TestCase):
+    def test_semver_comparison(self) -> None:
+        self.assertTrue(updater.is_newer_version("v1.2.0", "1.1.0"))
+        self.assertTrue(updater.is_newer_version("1.1.1", "1.1.0"))
+        self.assertTrue(updater.is_newer_version("1.1.0", "1.1.0-beta"))
+        self.assertFalse(updater.is_newer_version("1.1.0", "1.1.0"))
+        self.assertFalse(updater.is_newer_version("v1.0.9", "1.1.0"))
+
+    def test_parse_sha256sums(self) -> None:
+        digest = "a" * 64
+        txt = f"{digest}  antigravity-quota-monitor_1.2.0_all.deb\n"
+        self.assertEqual(
+            updater.parse_expected_sha256(txt, "antigravity-quota-monitor_1.2.0_all.deb"),
+            digest,
+        )
+        self.assertIsNone(updater.parse_expected_sha256(txt, "other.deb"))
+
+    def test_build_release_info(self) -> None:
+        data = {
+            "tag_name": "v1.2.0",
+            "name": "v1.2.0",
+            "body": "Notas",
+            "html_url": "https://github.com/oandrematos/antigravity-quota-monitor/releases/tag/v1.2.0",
+            "published_at": "2026-12-23T18:00:00Z",
+            "assets": [
+                {
+                    "name": "antigravity-quota-monitor_1.2.0_all.deb",
+                    "browser_download_url": "https://example.com/app.deb",
+                    "size": 90000,
+                },
+                {
+                    "name": "SHA256SUMS.txt",
+                    "browser_download_url": "https://example.com/SHA256SUMS.txt",
+                    "size": 120,
+                },
+            ],
+        }
+        info = updater._build_release_info(data, "1.1.0", "github_api")
+        self.assertTrue(info.has_update)
+        self.assertEqual(info.version, "1.2.0")
+        self.assertEqual(info.deb_name, "antigravity-quota-monitor_1.2.0_all.deb")
+        self.assertIsNotNone(info.checksums_url)
+
+    def test_sort_by_reset_5h_and_weekly(self) -> None:
+        items = [
+            {
+                "email": "a@example.com",
+                "best_score": 80.0,
+                "groups": {
+                    "gemini": {
+                        "window_5h": {"reset_time": "2099-01-01T05:00:00Z"},
+                        "window_weekly": {"reset_time": "2099-01-02T00:00:00Z"},
+                    }
+                },
+            },
+            {
+                "email": "b@example.com",
+                "best_score": 60.0,
+                "groups": {
+                    "gemini": {
+                        "window_5h": {"reset_time": "2099-01-01T01:00:00Z"},
+                        "window_weekly": {"reset_time": "2099-01-08T00:00:00Z"},
+                    }
+                },
+            },
+        ]
+        by_5h = store.sort_account_snapshots(items, "reset_5h")
+        self.assertEqual([x["email"] for x in by_5h], ["b@example.com", "a@example.com"])
+        by_wk = store.sort_account_snapshots(items, "reset_weekly")
+        self.assertEqual([x["email"] for x in by_wk], ["a@example.com", "b@example.com"])
 
 
 if __name__ == "__main__":

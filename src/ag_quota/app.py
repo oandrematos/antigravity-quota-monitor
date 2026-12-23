@@ -1,4 +1,4 @@
-"""Ponto de entrada principal (GUI tray + CLI + IPC de instância única)."""
+"""Ponto de entrada principal: Tray Popup compacto + Janela redimensionavel + OTA."""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ import gi
 gi.require_version("Gtk", "3.0")
 from gi.repository import GLib, Gtk  # noqa: E402
 
-from . import collector, constants, oauth, security, store, tray, ui
+from . import collector, constants, oauth, security, store, themes, tray, ui, updater
 
 logger = security.get_logger("ag_quota.app")
 
@@ -60,13 +60,21 @@ def _summarize_for_tray(payload: Dict[str, Any], busy: bool) -> Tuple[str, Optio
 
 
 class QuotaMonitorApp:
-    """Orquestra store, coletor paralelo, OAuth em background, tray e janela popup."""
+    """Orquestra store, coletor paralelo, OAuth, OTA, tray popup e janela principal."""
 
-    def __init__(self, *, start_minimized: bool = False, demo_20: bool = False):
+    def __init__(
+        self,
+        *,
+        start_minimized: bool = False,
+        open_window: bool = False,
+        demo_20: bool = False,
+    ):
         self.demo_20 = demo_20
         self.start_minimized = start_minimized
+        self.open_window = open_window
         self._oauth_cancel: Optional[threading.Event] = None
         self._oauth_running = False
+        self._latest_release: Optional[updater.ReleaseInfo] = None
         self._latest_payload: Dict[str, Any] = {}
         self._lock = security.SingleInstanceLock()
 
@@ -87,7 +95,25 @@ class QuotaMonitorApp:
                 on_busy_change=lambda b: GLib.idle_add(self._on_collector_busy, b),
             )
 
-        self.window = ui.QuotaPopupWindow(
+        self.theme_mgr = themes.ThemeManager(
+            theme_id=str(initial_settings.get("theme_id", "antigravity-slate")),
+            mode=str(initial_settings.get("appearance_mode", "system")),
+        )
+        self.theme_mgr.add_listener(lambda _p, _v: self._on_theme_updated())
+
+        self.popup = ui.CompactTrayPopup(
+            on_refresh=self.handle_refresh,
+            on_refresh_one=self.handle_refresh_one,
+            on_open_main=self.handle_open_main,
+            on_add_account=self.handle_add_account,
+            on_cycle_mode=self.handle_cycle_mode,
+            on_quit=self.handle_quit,
+            initial_settings=initial_settings,
+            demo_mode=demo_20,
+        )
+        self.popup.update_payload(self._latest_payload)
+
+        self.main_window = ui.MainDashboardWindow(
             on_refresh=self.handle_refresh,
             on_refresh_one=self.handle_refresh_one,
             on_add_account=self.handle_add_account,
@@ -97,19 +123,24 @@ class QuotaMonitorApp:
             on_set_label=self.handle_set_label,
             on_settings_change=self.handle_settings_change,
             on_open_quotas_json=self.handle_open_quotas_json,
+            on_open_popup=lambda: self.handle_toggle_popup(self.tray.get_anchor() if self.tray else None),
+            on_check_updates=self.handle_check_updates,
+            on_install_update=self.handle_install_update,
+            on_theme_change=self.handle_theme_change,
             on_quit=self.handle_quit,
             initial_settings=initial_settings,
             export_path=export_path,
+            theme_catalog=self.theme_mgr.catalog,
             demo_mode=demo_20,
         )
-        self.window.update_payload(self._latest_payload)
+        self.main_window.update_payload(self._latest_payload)
 
         self.tray = None
         if not demo_20:
             self.tray = tray.TrayController(
                 on_toggle_popup=self.handle_toggle_popup,
                 on_refresh=self.handle_refresh,
-                on_add_account=self.handle_add_account,
+                on_add_account=lambda: self.handle_add_account(None),
                 on_import_local=self.handle_import_local,
                 on_open_quotas_json=self.handle_open_quotas_json,
                 on_quit=self.handle_quit,
@@ -124,22 +155,39 @@ class QuotaMonitorApp:
 
     def _on_collector_update(self, payload: Dict[str, Any]) -> bool:
         self._latest_payload = payload
-        nxt = self.collector.next_refresh_ts if self.collector else 0.0
-        self.window.update_payload(payload, next_refresh_ts=nxt)
+        self.popup.update_payload(payload)
+        self.main_window.update_payload(payload)
         self._update_tray(busy=False)
         return False
 
     def _on_collector_busy(self, busy: bool) -> bool:
-        nxt = self.collector.next_refresh_ts if self.collector else 0.0
-        self.window.set_busy(busy, next_refresh_ts=nxt)
+        self.popup.set_busy(busy)
+        self.main_window.set_busy(busy)
         if busy:
             self._update_tray(busy=True)
         return False
 
     def handle_toggle_popup(self, anchor: Optional[Tuple[int, int]] = None) -> None:
-        if not self.window.get_visible() and anchor is None and self.tray:
+        if not self.popup.get_visible() and anchor is None and self.tray:
             anchor = self.tray.get_anchor()
-        self.window.toggle_at(anchor)
+        self.popup.toggle_at(anchor)
+
+    def _on_theme_updated(self) -> None:
+        self.popup.queue_draw()
+        self.main_window.queue_draw()
+
+    def handle_theme_change(self, theme_id: str, mode: str) -> None:
+        self.theme_mgr.apply(theme_id, mode)
+        self.handle_settings_change({"theme_id": theme_id, "appearance_mode": mode})
+        self.main_window.sync_appearance_settings(theme_id, mode)
+
+    def handle_cycle_mode(self) -> None:
+        new_mode = self.theme_mgr.cycle_mode()
+        self.handle_settings_change({"appearance_mode": new_mode})
+        self.main_window.sync_appearance_settings(self.theme_mgr.theme_id, new_mode)
+
+    def handle_open_main(self, page: str = "accounts") -> None:
+        self.main_window.present_page(page)
 
     def handle_refresh(self) -> None:
         if self.collector:
@@ -152,21 +200,18 @@ class QuotaMonitorApp:
     def handle_add_account(self, login_hint: Optional[str] = None) -> None:
         if self.demo_20 or not self.store:
             return
-        if not self.window.get_visible():
-            self.window.show_all()
-            self.window.position_near(self.tray.get_anchor() if self.tray else None)
-            self.window.present()
+        self.main_window.present_page("accounts")
         if self._oauth_running:
-            self.window.show_banner("info", "Já existe um login Google em andamento no navegador.", show_cancel=True)
+            self.main_window.show_banner("info", "Ja existe um login Google em andamento no navegador.", show_cancel=True)
             return
 
         self._oauth_running = True
         cancel_ev = threading.Event()
         self._oauth_cancel = cancel_ev
         hint_msg = f" Selecione a conta {login_hint}." if login_hint else ""
-        self.window.show_banner(
+        self.main_window.show_banner(
             "info",
-            f"Abrindo login Google no navegador.{hint_msg} Conclua a autorização na aba aberta.",
+            f"Abrindo login Google no navegador.{hint_msg} Conclua a autorizacao na aba aberta.",
             show_cancel=True,
         )
 
@@ -197,15 +242,16 @@ class QuotaMonitorApp:
         threading.Thread(target=_worker, name="ag-quota-oauth", daemon=True).start()
 
     def _show_oauth_status(self, msg: str) -> bool:
-        self.window.show_banner("info", msg, show_cancel=True)
+        self.main_window.show_banner("info", msg, show_cancel=True)
         return False
 
     def _on_oauth_success(self, email: str, payload: Dict[str, Any]) -> bool:
         self._oauth_running = False
         self._oauth_cancel = None
         self._latest_payload = payload
-        self.window.update_payload(payload)
-        self.window.show_banner("ok", f"Conta {email} conectada! Coletando cotas…", auto_hide_sec=6)
+        self.popup.update_payload(payload)
+        self.main_window.update_payload(payload)
+        self.main_window.show_banner("ok", f"Conta {email} conectada! Coletando cotas...", auto_hide_sec=6)
         self._update_tray(busy=True)
         if self.collector:
             self.collector.refresh_single_async(email)
@@ -214,7 +260,7 @@ class QuotaMonitorApp:
     def _on_oauth_error(self, msg: str) -> bool:
         self._oauth_running = False
         self._oauth_cancel = None
-        self.window.show_banner("error", msg, auto_hide_sec=10)
+        self.main_window.show_banner("error", msg, auto_hide_sec=10)
         return False
 
     def handle_cancel_oauth(self) -> None:
@@ -224,11 +270,8 @@ class QuotaMonitorApp:
     def handle_import_local(self) -> None:
         if self.demo_20 or not self.store:
             return
-        if not self.window.get_visible():
-            self.window.show_all()
-            self.window.position_near(self.tray.get_anchor() if self.tray else None)
-            self.window.present()
-        self.window.show_banner("info", "Lendo sessão local do Antigravity (somente leitura)...")
+        self.main_window.present_page("accounts")
+        self.main_window.show_banner("info", "Lendo sessao local do Antigravity (somente leitura)...")
 
         def _worker() -> None:
             try:
@@ -257,9 +300,10 @@ class QuotaMonitorApp:
         if self.store.remove_account(email):
             payload = self.store.export_quotas()
             self._latest_payload = payload
-            self.window.update_payload(payload)
+            self.popup.update_payload(payload)
+            self.main_window.update_payload(payload)
             self._update_tray(busy=False)
-            self.window.show_banner("ok", f"Conta {email} removida.", auto_hide_sec=4)
+            self.main_window.show_banner("ok", f"Conta {email} removida.", auto_hide_sec=4)
 
     def handle_set_label(self, email: str, label: str) -> None:
         if not self.store:
@@ -267,12 +311,15 @@ class QuotaMonitorApp:
         self.store.set_label(email, label)
         payload = self.store.build_public_export()
         self._latest_payload = payload
-        self.window.update_payload(payload)
+        self.popup.update_payload(payload)
+        self.main_window.update_payload(payload)
 
     def handle_settings_change(self, updates: Dict[str, Any]) -> None:
         if not self.store:
+            self.popup.set_settings({**self.popup._settings, **updates})
             return
-        self.store.update_settings(**updates)
+        new_settings = self.store.update_settings(**updates)
+        self.popup.set_settings(new_settings)
         if "refresh_interval_sec" in updates and self.collector:
             self.collector.next_refresh_ts = 0.0
             self.collector.trigger_refresh()
@@ -280,6 +327,54 @@ class QuotaMonitorApp:
     def handle_open_quotas_json(self) -> None:
         path = self.store.export_path if self.store else constants.quotas_export_file()
         ui.open_path_in_desktop(path if path.exists() else path.parent)
+
+    def handle_check_updates(self, *, silent: bool = False) -> None:
+        repo = constants.GITHUB_REPO
+        if self.store:
+            repo = str(self.store.get_settings().get("github_repo") or constants.GITHUB_REPO)
+        if not silent:
+            self.main_window.set_ota_status("Consultando releases no GitHub...", busy=True)
+
+        def _worker() -> None:
+            try:
+                rel = updater.check_latest_release(repo=repo, current_version=constants.APP_VERSION)
+                self._latest_release = rel
+                if rel.has_update:
+                    msg = f"Nova versao disponivel: v{rel.version} (instalada: v{constants.APP_VERSION})."
+                else:
+                    msg = f"Voce ja esta na versao mais recente (v{constants.APP_VERSION})."
+                GLib.idle_add(self.main_window.set_ota_status, msg, busy=False, release=rel)
+            except Exception as exc:
+                if not silent:
+                    GLib.idle_add(self.main_window.set_ota_status, str(exc), busy=False, release=None)
+
+        threading.Thread(target=_worker, name="ag-quota-ota-check", daemon=True).start()
+
+    def handle_install_update(self) -> None:
+        rel = self._latest_release
+        if not rel or not rel.has_update:
+            return
+        repo = constants.GITHUB_REPO
+        if self.store:
+            repo = str(self.store.get_settings().get("github_repo") or constants.GITHUB_REPO)
+        self.main_window.set_ota_status(f"Baixando v{rel.version}...", busy=True)
+
+        def _worker() -> None:
+            try:
+                deb_path = updater.download_release_deb(
+                    rel,
+                    repo=repo,
+                    on_progress=lambda m: GLib.idle_add(self.main_window.set_ota_status, m, busy=True),
+                )
+                GLib.idle_add(self.main_window.set_ota_status, "Instalando pacote .deb...", busy=True)
+                ok, msg = updater.install_deb_package(deb_path)
+                GLib.idle_add(self.main_window.set_ota_status, msg, busy=False)
+                if ok:
+                    GLib.idle_add(self.main_window.show_banner, "ok", msg, show_cancel=False, auto_hide_sec=12)
+            except Exception as exc:
+                GLib.idle_add(self.main_window.set_ota_status, str(exc), busy=False)
+
+        threading.Thread(target=_worker, name="ag-quota-ota-install", daemon=True).start()
 
     def handle_quit(self) -> None:
         if self._oauth_cancel:
@@ -292,17 +387,16 @@ class QuotaMonitorApp:
 
     def _on_ipc_command(self, cmd: str) -> None:
         def _dispatch() -> bool:
-            if cmd == "show":
-                if not self.window.get_visible():
-                    self.window.show_all()
-                    self.window.position_near(self.tray.get_anchor() if self.tray else None)
-                self.window.present()
-            elif cmd == "toggle":
+            if cmd == "show" or cmd == "window":
+                self.main_window.present_page("accounts")
+            elif cmd == "settings":
+                self.main_window.present_page("settings")
+            elif cmd == "popup" or cmd == "toggle":
                 self.handle_toggle_popup(self.tray.get_anchor() if self.tray else None)
             elif cmd == "refresh":
                 self.handle_refresh()
             elif cmd == "add-account":
-                self.handle_add_account()
+                self.handle_add_account(None)
             elif cmd == "import-local":
                 self.handle_import_local()
             elif cmd == "quit":
@@ -314,8 +408,8 @@ class QuotaMonitorApp:
     def run(self) -> int:
         if not self.demo_20:
             if not self._lock.acquire():
-                logger.info("Instância já ativa; enviando comando IPC 'show'.")
-                security.send_ipc_command("show")
+                logger.info("Instancia ja ativa; enviando comando IPC '%s'.", "window" if self.open_window else "popup")
+                security.send_ipc_command("window" if self.open_window else "popup")
                 return 0
             self._lock.start_ipc(self._on_ipc_command)
 
@@ -325,10 +419,16 @@ class QuotaMonitorApp:
         if self.collector:
             self.collector.start(run_immediately=bool(self.store and self.store.list_account_records()))
 
-        if not self.start_minimized:
-            self.window.show_all()
-            self.window.position_near(self.tray.get_anchor() if self.tray else None)
-            self.window.present()
+        if self.store and bool(self.store.get_settings().get("check_updates_on_start", True)):
+            GLib.timeout_add_seconds(5, lambda: (self.handle_check_updates(silent=True), False)[1])
+
+        if self.open_window:
+            self.main_window.present_page("accounts")
+        elif not self.start_minimized:
+            self.popup.show_all()
+            self.popup.position_near(self.tray.get_anchor() if self.tray else None)
+            self.popup.present()
+            self.popup.set_focus(None)
 
         Gtk.main()
         return 0
@@ -337,16 +437,37 @@ class QuotaMonitorApp:
 def main(argv: Optional[list[str]] = None) -> int:
     parser = argparse.ArgumentParser(description=constants.APP_NAME)
     parser.add_argument("--minimized", action="store_true", help="Inicia apenas no system tray.")
-    parser.add_argument("--show", action="store_true", help="Abre a janela popup da instância ativa.")
-    parser.add_argument("--refresh", action="store_true", help="Força atualização das cotas agora.")
+    parser.add_argument("--popup", action="store_true", help="Abre o popup compacto do system tray.")
+    parser.add_argument("--window", action="store_true", help="Abre a janela normal redimensionavel.")
+    parser.add_argument("--show", action="store_true", help="Abre a janela principal da instancia ativa.")
+    parser.add_argument("--settings", action="store_true", help="Abre a janela principal na aba Configuracoes.")
+    parser.add_argument("--refresh", action="store_true", help="Forca atualizacao das cotas agora.")
     parser.add_argument("--add-account", action="store_true", help="Inicia login Google de nova conta.")
-    parser.add_argument("--import-local", action="store_true", help="Importa sessão local do Antigravity (read-only) e sai ou abre.")
-    parser.add_argument("--once", action="store_true", help="Executa uma coleta em CLI, atualiza quotas.json e sai.")
-    parser.add_argument("--print-json", action="store_true", help="Com --once, imprime o JSON sanitizado na saída.")
-    parser.add_argument("--demo-20", action="store_true", help="Abre visualização isolada com 24 contas sintéticas (não altera dados reais).")
+    parser.add_argument("--import-local", action="store_true", help="Importa sessao local do Antigravity (read-only).")
+    parser.add_argument("--check-update", action="store_true", help="Verifica releases OTA no GitHub e imprime resultado.")
+    parser.add_argument("--once", action="store_true", help="Executa coleta unica em CLI, atualiza quotas.json e sai.")
+    parser.add_argument("--print-json", action="store_true", help="Com --once, imprime o JSON sanitizado.")
+    parser.add_argument("--demo-20", action="store_true", help="Abre demonstracao isolada com 24 contas sinteticas.")
     args = parser.parse_args(argv)
 
-    # Comandos IPC rápidos quando instância já estiver em execução.
+    if args.check_update:
+        rel = updater.check_latest_release()
+        print(
+            json.dumps(
+                {
+                    "current_version": constants.APP_VERSION,
+                    "latest_version": rel.version,
+                    "has_update": rel.has_update,
+                    "tag": rel.tag,
+                    "deb_name": rel.deb_name,
+                    "url": rel.html_url,
+                },
+                ensure_ascii=False,
+                indent=2,
+            )
+        )
+        return 0
+
     if not args.demo_20 and not args.once:
         if args.refresh and security.send_ipc_command("refresh"):
             return 0
@@ -354,7 +475,11 @@ def main(argv: Optional[list[str]] = None) -> int:
             return 0
         if args.import_local and security.send_ipc_command("import-local"):
             return 0
-        if args.show and security.send_ipc_command("show"):
+        if args.settings and security.send_ipc_command("settings"):
+            return 0
+        if args.popup and security.send_ipc_command("popup"):
+            return 0
+        if (args.window or args.show) and security.send_ipc_command("window"):
             return 0
 
     if args.once:
@@ -375,9 +500,15 @@ def main(argv: Optional[list[str]] = None) -> int:
             print(json.dumps(payload, ensure_ascii=False, indent=2))
         return 0
 
-    app = QuotaMonitorApp(start_minimized=args.minimized, demo_20=args.demo_20)
-    if args.add_account and not args.demo_20:
-        GLib.idle_add(app.handle_add_account)
+    app = QuotaMonitorApp(
+        start_minimized=args.minimized,
+        open_window=(args.window or args.show or args.settings),
+        demo_20=args.demo_20,
+    )
+    if args.settings:
+        GLib.idle_add(app.handle_open_main, "settings")
+    elif args.add_account and not args.demo_20:
+        GLib.idle_add(app.handle_add_account, None)
     elif args.import_local and not args.demo_20:
         GLib.idle_add(app.handle_import_local)
     return app.run()

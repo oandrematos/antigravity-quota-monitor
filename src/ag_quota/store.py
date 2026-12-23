@@ -19,6 +19,16 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
     "show_only_issues": False,
     "autostart": True,
     "user_agent": constants.DEFAULT_USER_AGENT,
+    "tray_chart_style": "circular",
+    "window_chart_style": "circular",
+    "same_chart_style": True,
+    "show_argon_in_pro": True,
+    "theme_id": "antigravity-slate",
+    "appearance_mode": "system",
+    "check_updates_on_start": True,
+    "github_repo": constants.GITHUB_REPO,
+    "window_width": 1040,
+    "window_height": 700,
 }
 
 VALID_SORT_KEYS = (
@@ -26,6 +36,8 @@ VALID_SORT_KEYS = (
     "gemini_5h",
     "claude_gpt_5h",
     "next_reset",
+    "reset_5h",
+    "reset_weekly",
     "email",
 )
 
@@ -108,13 +120,13 @@ def _group_window_pct(snapshot: Optional[Dict[str, Any]], group_key: str, window
     return -1.0
 
 
-def _earliest_reset_ts(snapshot: Optional[Dict[str, Any]]) -> float:
+def _earliest_reset_ts(snapshot: Optional[Dict[str, Any]], window_keys: Tuple[str, ...] = ("window_5h", "window_weekly", "argon_weekly")) -> float:
     if not snapshot:
         return float("inf")
     now = time.time()
     best = float("inf")
     for grp in (snapshot.get("groups") or {}).values():
-        for wkey in ("window_5h", "window_weekly", "argon_weekly"):
+        for wkey in window_keys:
             win = grp.get(wkey)
             if isinstance(win, dict) and win.get("reset_time"):
                 ts = parse_iso_timestamp(win["reset_time"])
@@ -147,6 +159,24 @@ def sort_account_snapshots(items: List[Dict[str, Any]], sort_by: str) -> List[Di
             items,
             key=lambda a: (
                 _earliest_reset_ts(a),
+                -compute_best_score(a),
+                a.get("email", "").lower(),
+            ),
+        )
+    if sort_by == "reset_5h":
+        return sorted(
+            items,
+            key=lambda a: (
+                _earliest_reset_ts(a, ("window_5h",)),
+                -compute_best_score(a),
+                a.get("email", "").lower(),
+            ),
+        )
+    if sort_by == "reset_weekly":
+        return sorted(
+            items,
+            key=lambda a: (
+                _earliest_reset_ts(a, ("window_weekly", "argon_weekly")),
                 -compute_best_score(a),
                 a.get("email", "").lower(),
             ),
@@ -206,6 +236,17 @@ class AccountStore:
             )
             if merged.get("sort_by") not in VALID_SORT_KEYS:
                 merged["sort_by"] = "best_quota"
+            for style_key in ("tray_chart_style", "window_chart_style"):
+                val = merged.get(style_key)
+                if val == "dense":
+                    val = "table"
+                if val not in constants.VALID_CHART_STYLES:
+                    val = "circular"
+                merged[style_key] = val
+            merged["window_width"] = max(760, int(merged.get("window_width", 1040)))
+            merged["window_height"] = max(520, int(merged.get("window_height", 700)))
+            if merged.get("appearance_mode") not in ("system", "light", "dark"):
+                merged["appearance_mode"] = "system"
             self._settings = merged
 
     def _save_accounts_locked(self) -> None:
@@ -233,6 +274,10 @@ class AccountStore:
                         min(constants.MAX_REFRESH_INTERVAL_SEC, int(v)),
                     )
                 if k == "sort_by" and v not in VALID_SORT_KEYS:
+                    continue
+                if k in ("tray_chart_style", "window_chart_style") and v not in constants.VALID_CHART_STYLES:
+                    continue
+                if k == "appearance_mode" and v not in ("system", "light", "dark"):
                     continue
                 if k in DEFAULT_SETTINGS:
                     self._settings[k] = v

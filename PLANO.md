@@ -82,10 +82,21 @@
 - [x] Auditar prints, logs e `quotas.json` garantindo zero vazamento de tokens/segredos
 - [x] Entregar relatório final + passo a passo curto para o Diretor André cadastrar as demais contas conta por conta
 
+### Fase 6: v1.1.0 (UI Dual Pixel, 6 Estilos Cairo, 16 Temas, Reset Sort, OTA & Google Drive)
+- [x] Alinhar `DESIGN_V2.md` e `themes_v2.json` com o Pixel (8 paletas × claro/escuro = 16 variantes WCAG AA + modo `Seguir sistema` via XDG Desktop Portal)
+- [x] Implementar `src/ag_quota/charts.py` com 6 estilos Cairo: `circular` (padrão), `horizontal`, `vertical`, `gauge`, `segmented` e `table`
+- [x] Implementar duas UIs distintas em `src/ag_quota/ui.py`: Popup compacto (`460×560`, 7+ contas sem rolar) e Janela normal redimensionável (sidebar + grade responsiva 1–3 colunas + painel de detalhes + Configs com previews ao vivo)
+- [x] Adicionar ordenação por reset mais próximo de **5h** (`reset_5h`), **semanal** (`reset_weekly`) e geral (`next_reset`)
+- [x] Corrigir `gi.require_version('Gdk', '3.0')` em `themes.py` e `ui.py`, validar 16 variantes CSS e 15/15 testes unitários
+- [x] Correções visuais pós-print: ícone de tema `28×28` sem foco azul inicial no popup, `.ag-popup-best` compatível com tema claro, mapeamento de planos `Free`/`Plus`/`Starter` (sem cortar `"Antigravit"`) e validação defensiva de `appearance_mode`
+- [x] Recompilar e reinstalar `dist/antigravity-quota-monitor_1.1.0_all.deb` (SHA-256 `51547354259f35a86941587f9e12633b4c4f85ab996caca3c0668d5ee145100d`) com 13 contas reais ativas e provar via prints (popup, janela principal, configurações)
+- [x] Publicar commit e tag `v1.1.0` no GitHub (`oandrematos/antigravity-quota-monitor`) para ativar canal OTA (`updater.py` + `.github/workflows/release.yml`)
+- [x] Sincronizar com `GoogleDrive:Projetos/antigravity-quota-monitor` (espelho imediato + cron `*/15`)
+
 ---
 
 ## 3. Formato do `quotas.json` (Contrato Inicial para a Luna)
 
 Local: `~/.local/share/antigravity-quota-monitor/quotas.json` (`chmod 600`, escrita atômica).
 Nunca contém `access_token`, `refresh_token`, `client_secret` ou códigos OAuth.
-Schema detalhado completo será publicado em `README.md`.
+Schema detalhado completo publicado em `README.md`.

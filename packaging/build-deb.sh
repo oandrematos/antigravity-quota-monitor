@@ -3,7 +3,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 APP_ID="antigravity-quota-monitor"
-VERSION="1.0.0"
+VERSION="$(python3 -c "import sys; sys.path.insert(0, '$ROOT/src'); from ag_quota import constants; print(constants.APP_VERSION)")"
 PKG_DIR="$ROOT/build/deb/${APP_ID}_${VERSION}_all"
 OUT_DEB="$ROOT/dist/${APP_ID}_${VERSION}_all.deb"
 
@@ -24,6 +24,7 @@ find "$PKG_DIR/opt/$APP_ID" -name '__pycache__' -type d -exec rm -rf {} +
 cp "$ROOT/bin/$APP_ID" "$PKG_DIR/opt/$APP_ID/bin/$APP_ID"
 chmod 755 "$PKG_DIR/opt/$APP_ID/bin/$APP_ID"
 cp "$ROOT/assets/$APP_ID.svg" "$PKG_DIR/opt/$APP_ID/assets/"
+cp "$ROOT/themes_v2.json" "$PKG_DIR/opt/$APP_ID/"
 cp "$ROOT/assets/$APP_ID.svg" "$PKG_DIR/usr/share/icons/hicolor/scalable/apps/$APP_ID.svg"
 
 # Gera PNGs em múltiplos tamanhos usando Cairo/GdkPixbuf/rsvg (sem deps extras).
@@ -45,13 +46,13 @@ PY
 # Symlink no PATH do sistema.
 ln -s "/opt/$APP_ID/bin/$APP_ID" "$PKG_DIR/usr/bin/$APP_ID"
 
-# Atalho no menu de aplicativos.
+# Atalho no menu de aplicativos (abre janela normal redimensionável).
 cat > "$PKG_DIR/usr/share/applications/$APP_ID.desktop" <<EOF
 [Desktop Entry]
 Type=Application
 Name=Antigravity Quota Monitor
 Comment=Monitor de cotas do Antigravity (somente leitura) na bandeja do sistema
-Exec=/usr/bin/$APP_ID --show
+Exec=/usr/bin/$APP_ID --window
 Icon=$APP_ID
 Terminal=false
 Categories=Utility;Development;

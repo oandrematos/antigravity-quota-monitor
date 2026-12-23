@@ -34,7 +34,7 @@ Desenvolvido para **Zorin OS 18.2 (GNOME / X11 & Wayland)**, com:
 ./packaging/build-deb.sh
 
 # Instalar
-sudo dpkg -i dist/antigravity-quota-monitor_1.0.0_all.deb
+sudo dpkg -i dist/antigravity-quota-monitor_1.1.0_all.deb
 ```
 
 Dependências de runtime (já presentes no Zorin OS 18.2): `python3`, `python3-gi`, `python3-cairo`, `gir1.2-gtk-3.0`, `gir1.2-ayatanaappindicator3-0.1`, `libsecret-tools`.
@@ -44,13 +44,25 @@ Dependências de runtime (já presentes no Zorin OS 18.2): `python3`, `python3-g
 ## Uso
 
 ```bash
-antigravity-quota-monitor              # Inicia e abre o popup
-antigravity-quota-monitor --minimized  # Inicia apenas na bandeja (usado no autostart)
-antigravity-quota-monitor --show       # Traz a janela da instância ativa para frente
-antigravity-quota-monitor --refresh    # Dispara atualização imediata na instância ativa
-antigravity-quota-monitor --once       # Executa uma coleta única em CLI e atualiza quotas.json
-antigravity-quota-monitor --demo-20    # Abre demonstração isolada com 24 contas sintéticas
+antigravity-quota-monitor                # Inicia e abre o popup compacto
+antigravity-quota-monitor --minimized    # Inicia apenas na bandeja (autostart)
+antigravity-quota-monitor --popup        # Abre/fecha o popup compacto do tray
+antigravity-quota-monitor --window       # Abre a janela normal redimensionavel
+antigravity-quota-monitor --settings     # Abre direto na aba Configuracoes
+antigravity-quota-monitor --refresh      # Forca atualizacao imediata
+antigravity-quota-monitor --check-update # Verifica releases OTA no GitHub
+antigravity-quota-monitor --once         # Coleta unica em CLI e atualiza quotas.json
+antigravity-quota-monitor --demo-20      # Demonstracao isolada com 24 contas sinteticas
 ```
+
+## Novidades da v1.1.0
+
+- **Duas UIs distintas (especificacao `DESIGN_V2.md`):**
+  - **Popup compacto (`460 x 560px`):** clique unico esquerdo no icone do system tray, exibe 7 a 12 contas sem rolar, destaque da `Melhor livre` com filete esquerdo ciano e atalho para o painel completo.
+  - **Janela normal redimensionavel (`1040 x 700px`, minimo `760 x 520px`):** sidebar fixa (`Contas`, `Configuracoes`, `Sobre e OTA`), grade responsiva de 1 a 3 colunas e painel lateral de detalhes (`300px`) com todos os modelos individuais.
+- **6 estilos de medidor em Cairo (preview ao vivo nas Configuracoes):** `circular` (padrao), `horizontal`, `vertical`, `gauge` (semi-anel 180 graus), `segmented` (blocos em degraus) e `table` (tabela densa com micro-barras de 4px), podendo escolher o mesmo estilo ou estilos separados para popup e janela.
+- **Atualizacao OTA via GitHub Releases:** verifica `oandrematos/antigravity-quota-monitor/releases/latest`, baixa o pacote `.deb`, valida `SHA256SUMS.txt` quando publicado e instala via `pkexec dpkg -i` (ou `sudo -n dpkg -i`).
+- **Sincronizacao Google Drive:** espelhado em `GoogleDrive:Projetos/antigravity-quota-monitor` (excluindo `.git`, `dist`, `build`, tokens e logs locais).
 
 ### Passo a passo para cadastrar suas contas Google (20+)
 
@@ -76,7 +88,7 @@ antigravity-quota-monitor --demo-20    # Abre demonstração isolada com 24 cont
 |---|---|---|
 | `schema_version` | `int` | Versão do contrato (`1`). |
 | `app` | `string` | Identificador `"antigravity-quota-monitor"`. |
-| `app_version` | `string` | Versão do aplicativo (ex.: `"1.0.0"`). |
+| `app_version` | `string` | Versão do aplicativo (ex.: `"1.1.0"`). |
 | `generated_at` | `string (ISO 8601 UTC)` | Momento em que o arquivo foi gravado. |
 | `last_refresh_at` | `string \| null` | Último ciclo de coleta concluído. |
 | `refresh_interval_sec` | `int` | Intervalo atual configurado (60..300s). |
@@ -119,7 +131,7 @@ Cada grupo (`gemini` / `claude_gpt`) contém:
 {
   "schema_version": 1,
   "app": "antigravity-quota-monitor",
-  "app_version": "1.0.0",
+  "app_version": "1.1.0",
   "generated_at": "2026-12-23T16:45:00Z",
   "last_refresh_at": "2026-12-23T16:45:00Z",
   "refresh_interval_sec": 120,
