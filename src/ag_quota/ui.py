@@ -189,6 +189,30 @@ def status_info(acc: Dict[str, Any]) -> Tuple[str, str, str]:
     return ("Erro", "ag-status-crit", "ag-chip-err")
 
 
+def _summarize_models_for_popup(models: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Agrupa variantes de thinking level (Low/Medium/High/XHigh) para mostrar todas as familias no popup."""
+    import re
+
+    suffix_re = re.compile(r"\s*\((?:low|medium|high|xhigh|extra high)\)\s*$", re.IGNORECASE)
+    grouped: Dict[str, Dict[str, Any]] = {}
+    order: List[str] = []
+    for m in models:
+        raw_name = str(m.get("display_name") or m.get("model_id") or "").strip()
+        if not raw_name:
+            continue
+        base = suffix_re.sub("", raw_name).strip() or raw_name
+        pct = m.get("remaining_pct")
+        if base not in grouped:
+            grouped[base] = {"display_name": base, "remaining_pct": pct, "variants": 1}
+            order.append(base)
+        else:
+            grouped[base]["variants"] += 1
+            cur = grouped[base]["remaining_pct"]
+            if pct is not None and (cur is None or float(pct) < float(cur)):
+                grouped[base]["remaining_pct"] = pct
+    return [grouped[k] for k in order]
+
+
 def _extract_group_metrics(
     group: Dict[str, Any],
     *,
@@ -641,9 +665,12 @@ class CompactTrayPopup(Gtk.Window):
                 er.get_style_context().add_class("ag-compact-sub")
                 er.set_line_wrap(True)
                 det.pack_start(er, False, False, 0)
-            for m in (acc.get("models") or [])[:6]:
+            for m in _summarize_models_for_popup(acc.get("models") or []):
                 mrow = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
-                ml = Gtk.Label(label=str(m.get("display_name") or m.get("model_id")), xalign=0)
+                name_txt = str(m["display_name"])
+                if int(m.get("variants", 1)) > 1:
+                    name_txt = f"{name_txt} ({m['variants']} niveis)"
+                ml = Gtk.Label(label=name_txt, xalign=0)
                 ml.get_style_context().add_class("ag-model-row")
                 ml.set_ellipsize(Pango.EllipsizeMode.END)
                 mv = Gtk.Label(label=charts.fmt_pct(m.get("remaining_pct")), xalign=1)

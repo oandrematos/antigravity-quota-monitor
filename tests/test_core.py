@@ -451,6 +451,35 @@ class TestV12CodexVaultAndMeta(unittest.TestCase):
         em = codex.extract_email_from_codex_tokens({"id_token": f"{hdr}.{pay}.sig"})
         self.assertEqual(em, "codex@example.com")
 
+    def test_parse_available_models_uses_agent_sorts_and_deduplicates(self):
+        payload = {
+            "agentModelSorts": [
+                {
+                    "displayName": "Recommended",
+                    "groups": [
+                        {"modelIds": ["gemini-4-neon-high", "gemini-helium-high", "claude-sonnet-5-5-low"]}
+                    ],
+                }
+            ],
+            "commandModelIds": ["gemini-3-flash"],
+            "mqueryModelIds": ["gemini-3.5-flash-lite"],
+            "models": {
+                "gemini-2.5-flash": {"displayName": "Gemini 3.5 Flash Lite", "quotaInfo": {"remainingFraction": 1.0}},
+                "gemini-2.5-flash-lite": {"displayName": "Gemini 3.5 Flash Lite", "quotaInfo": {"remainingFraction": 1.0}},
+                "gemini-3.5-flash-lite": {"displayName": "Gemini 3.5 Flash Lite", "quotaInfo": {"remainingFraction": 1.0}},
+                "gemini-helium-tiered-high": {"displayName": "Gemini Helium (High)", "quotaInfo": {"remainingFraction": 1.0}},
+                "gemini-helium-high": {"displayName": "Gemini Helium (High)", "quotaInfo": {"remainingFraction": 1.0}},
+                "gemini-4-neon-high": {"displayName": "Gemini Neon (High)", "quotaInfo": {"remainingFraction": 1.0}},
+                "claude-sonnet-5-5-low": {"displayName": "Claude Sonnet 5.5 (Low)", "quotaInfo": {"remainingFraction": 0.8}},
+                "gemini-3-flash": {"displayName": "Gemini 3 Flash", "quotaInfo": {"remainingFraction": 1.0}},
+            },
+        }
+        models, _ = cloudcode.parse_available_models(payload)
+        self.assertEqual(
+            [m["model_id"] for m in models],
+            ["gemini-4-neon-high", "gemini-helium-high", "claude-sonnet-5-5-low", "gemini-3-flash", "gemini-3.5-flash-lite"],
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

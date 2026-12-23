@@ -208,11 +208,39 @@ def parse_available_models(payload: Dict[str, Any]) -> Tuple[List[Dict[str, Any]
     gem_candidates: List[Dict[str, Any]] = []
     c3p_candidates: List[Dict[str, Any]] = []
 
+    # Lista oficial do plano: seletor de agente (agentModelSorts) + modelos utilitarios.
+    # Ids legados (ex.: gemini-2.5-flash*) e aliases internos (*-tiered-*) ficam de fora.
+    official_ids: List[str] = []
+    for sort in payload.get("agentModelSorts") or []:
+        if not isinstance(sort, dict):
+            continue
+        for grp in sort.get("groups") or []:
+            if isinstance(grp, dict):
+                for mid in grp.get("modelIds") or []:
+                    if str(mid) not in official_ids:
+                        official_ids.append(str(mid))
+    for util_key in ("commandModelIds", "mqueryModelIds", "webSearchModelIds", "commitMessageModelIds"):
+        vals = payload.get(util_key)
+        if isinstance(vals, list):
+            for mid in vals:
+                if str(mid) not in official_ids:
+                    official_ids.append(str(mid))
+    official_set = set(official_ids) if official_ids else None
+    seen_display: set[str] = set()
+
     for model_id, info in raw_models.items():
         if not isinstance(info, dict):
             continue
+        if official_set is not None and model_id not in official_set:
+            continue
+        if "-tiered" in model_id:
+            continue
         if not _should_show_model(model_id, info, hidden_ids):
             continue
+        disp_key = str(info.get("displayName") or info.get("label") or model_id).strip().lower()
+        if disp_key in seen_display:
+            continue
+        seen_display.add(disp_key)
         quota = info.get("quotaInfo") or {}
         rem_pct = _pct_from_fraction(quota.get("remainingFraction"))
         if rem_pct is None:
@@ -236,7 +264,11 @@ def parse_available_models(payload: Dict[str, Any]) -> Tuple[List[Dict[str, Any]
         elif "gemini" in low_id or "google" in low_prov:
             gem_candidates.append(item)
 
-    models_out.sort(key=lambda m: m["display_name"].lower())
+    if official_ids:
+        order = {mid: i for i, mid in enumerate(official_ids)}
+        models_out.sort(key=lambda m: order.get(m["model_id"], 9999))
+    else:
+        models_out.sort(key=lambda m: m["display_name"].lower())
 
     fallback_groups: Dict[str, Dict[str, Any]] = {}
     for gkey, disp, cands in (
