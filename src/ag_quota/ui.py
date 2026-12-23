@@ -241,12 +241,40 @@ def _extract_group_metrics(
     return items
 
 
-def _earliest_reset_for_account(acc: Dict[str, Any]) -> str:
+_SHORT_SORT_LABELS = {
+    "best_quota": "Livre",
+    "gemini_5h": "Gem 5h",
+    "claude_gpt_5h": "Claude 5h",
+    "reset_5h": "Reset 5h",
+    "reset_weekly": "Reset sem",
+    "next_reset": "Reset ger",
+    "email": "A-Z",
+}
+
+
+def _find_active_local_account(accounts: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    """Retorna a conta Google ativa localmente (ou fallback para Codex ativa)."""
+    for acc in accounts:
+        if acc.get("is_active_local") and acc.get("provider", "google") == "google":
+            return acc
+    for acc in accounts:
+        if acc.get("is_active_local"):
+            return acc
+    return None
+
+
+def _earliest_reset_for_account(acc: Dict[str, Any], sort_by: str = "best_quota") -> str:
     now = time.time()
     best_ts: Optional[float] = None
     best_iso: Optional[str] = None
+    if sort_by == "reset_weekly":
+        keys = ("window_weekly", "argon_weekly")
+    elif sort_by == "reset_5h":
+        keys = ("window_5h",)
+    else:
+        keys = ("window_5h", "window_weekly", "argon_weekly")
     for grp in (acc.get("groups") or {}).values():
-        for key in ("window_5h", "window_weekly", "argon_weekly"):
+        for key in keys:
             win = grp.get(key)
             if isinstance(win, dict) and win.get("reset_time"):
                 ts = store.parse_iso_timestamp(win["reset_time"])
@@ -307,6 +335,8 @@ class CompactTrayPopup(Gtk.Window):
         on_cycle_mode: Callable[[], None],
         on_quit: Callable[[], None],
         initial_settings: Dict[str, Any],
+        on_sort_change: Optional[Callable[[str], None]] = None,
+        on_refresh_active: Optional[Callable[[], None]] = None,
         demo_mode: bool = False,
     ):
         super().__init__(type=Gtk.WindowType.TOPLEVEL)
@@ -316,6 +346,8 @@ class CompactTrayPopup(Gtk.Window):
         self.on_add_account = on_add_account
         self.on_cycle_mode = on_cycle_mode
         self.on_quit = on_quit
+        self.on_sort_change = on_sort_change
+        self.on_refresh_active = on_refresh_active
         self.demo_mode = demo_mode
 
         self._settings = dict(initial_settings)
@@ -415,6 +447,15 @@ class CompactTrayPopup(Gtk.Window):
         btn_cfg.connect("clicked", lambda _b: self._open_main_and_hide("settings"))
         footer.pack_start(btn_cfg, False, False, 0)
 
+        cur_sort = str(self._settings.get("sort_by", "best_quota"))
+        self._sort_btn = Gtk.Button(label=f"Ord: {_SHORT_SORT_LABELS.get(cur_sort, 'Livre')} ▾")
+        self._sort_btn.get_style_context().add_class("ag-btn")
+        self._sort_btn.get_style_context().add_class("ag-btn-ghost")
+        self._sort_btn.get_style_context().add_class("ag-btn-small")
+        self._sort_btn.set_tooltip_text("Ordenar contas")
+        self._sort_btn.connect("clicked", self._on_open_sort_menu)
+        footer.pack_start(self._sort_btn, False, False, 0)
+
         btn_quit = Gtk.Button(label="Sair")
         btn_quit.get_style_context().add_class("ag-btn")
         btn_quit.get_style_context().add_class("ag-btn-ghost")
@@ -445,8 +486,28 @@ class CompactTrayPopup(Gtk.Window):
             self._render()
         return True
 
+    def _on_open_sort_menu(self, btn: Gtk.Button) -> None:
+        menu = Gtk.Menu()
+        cur = str(self._settings.get("sort_by", "best_quota"))
+        for key, label in SORT_OPTIONS:
+            prefix = "● " if key == cur else "   "
+            item = Gtk.MenuItem(label=f"{prefix}{label}")
+            item.connect("activate", lambda _mi, k=key: self._apply_popup_sort(k))
+            menu.append(item)
+        menu.show_all()
+        menu.popup_at_widget(btn, Gdk.Gravity.NORTH_WEST, Gdk.Gravity.SOUTH_WEST, None)
+
+    def _apply_popup_sort(self, key: str) -> None:
+        self._settings["sort_by"] = key
+        self._sort_btn.set_label(f"Ord: {_SHORT_SORT_LABELS.get(key, 'Livre')} ▾")
+        if self.on_sort_change:
+            self.on_sort_change(key)
+        self._render()
+
     def set_settings(self, settings: Dict[str, Any]) -> None:
         self._settings = dict(settings)
+        cur_sort = str(self._settings.get("sort_by", "best_quota"))
+        self._sort_btn.set_label(f"Ord: {_SHORT_SORT_LABELS.get(cur_sort, 'Livre')} ▾")
         if self._payload:
             self._render()
 
@@ -488,6 +549,8 @@ class CompactTrayPopup(Gtk.Window):
         if self.get_visible():
             self.hide()
         else:
+            if self.on_refresh_active:
+                self.on_refresh_active()
             self.show_all()
             self.position_near(anchor)
             self.present()
@@ -509,11 +572,11 @@ class CompactTrayPopup(Gtk.Window):
         parts.append(f"auto {interval_min}m")
         self._summary_lbl.set_text(" · ".join(parts))
 
-        best = self._payload.get("best_account")
-        if best:
-            short = best.split("@", 1)[0]
+        active_acc = _find_active_local_account(self._payload.get("accounts") or [])
+        if active_acc:
+            short = str(active_acc.get("email") or "").split("@", 1)[0]
             self._best_lbl.get_style_context().add_class("ag-popup-best")
-            self._best_lbl.set_text(f"Melhor: {short[:16]}")
+            self._best_lbl.set_text(f"Ativa: {short[:16]}")
         else:
             self._best_lbl.get_style_context().remove_class("ag-popup-best")
             self._best_lbl.set_text("")
@@ -560,9 +623,12 @@ class CompactTrayPopup(Gtk.Window):
     def _render_row(self, acc: Dict[str, Any], idx: int, style: str) -> Gtk.Widget:
         email = str(acc.get("email") or "")
         groups = acc.get("groups") or {}
-        is_best = bool(acc.get("is_best"))
+        is_codex = acc.get("provider") == "codex"
+        is_active_local = bool(acc.get("is_active_local"))
+        is_highlight = is_active_local and not is_codex
         status = acc.get("status", "pending")
         show_argon = bool(self._settings.get("show_argon_in_pro", True))
+        sort_by = str(self._settings.get("sort_by", "best_quota"))
 
         outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
         ctx = outer.get_style_context()
@@ -570,11 +636,11 @@ class CompactTrayPopup(Gtk.Window):
             ctx.add_class("ag-compact-table-row")
             if idx % 2 == 1:
                 ctx.add_class("ag-compact-table-row-alt")
-            if is_best:
+            if is_highlight:
                 ctx.add_class("ag-compact-table-row-best")
         else:
             ctx.add_class("ag-compact-row")
-            if is_best:
+            if is_highlight:
                 ctx.add_class("ag-compact-row-best")
             elif status in ("needs_relogin", "location_unsupported"):
                 ctx.add_class("ag-compact-row-err")
@@ -592,9 +658,7 @@ class CompactTrayPopup(Gtk.Window):
 
         st_txt, st_cls, _ = status_info(acc)
         plan = short_plan_name(acc.get("plan_name"), acc.get("tier"))
-        is_codex = acc.get("provider") == "codex"
-        is_active_local = bool(acc.get("is_active_local"))
-        rst = _earliest_reset_for_account(acc)
+        rst = _earliest_reset_for_account(acc, sort_by=sort_by)
         sub_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4)
         if is_codex:
             cx_lbl = Gtk.Label(label="Codex ·", xalign=0)
@@ -630,7 +694,10 @@ class CompactTrayPopup(Gtk.Window):
             c3p_metrics = _extract_group_metrics(groups.get("claude_gpt") or {}, show_argon=False, compact=True, table_mode=(style == "table"))
 
         if style == "table":
-            all_m = gem_metrics[:2] + (c3p_metrics[:2] if c3p_metrics else [])
+            if is_codex:
+                all_m = (gem_metrics[:2] + [("", None, "", ""), ("", None, "", "")])[:4]
+            else:
+                all_m = (gem_metrics[:2] + c3p_metrics[:2])[:4]
             main_row.pack_start(charts.build_group_widget("table", all_m, compact=True), False, False, 0)
         else:
             gem_widget = charts.build_group_widget(style, gem_metrics, compact=True)
@@ -1557,9 +1624,21 @@ class MainDashboardWindow(Gtk.Window):
         self._sync_filter_buttons()
         self._render_accounts_grid()
 
+    def sync_sort_setting(self, sort_by: str) -> None:
+        self._settings["sort_by"] = sort_by
+        for i, (k, _) in enumerate(SORT_OPTIONS):
+            if k == sort_by:
+                self._sort_combo.set_active(i)
+                break
+        self._render_accounts_grid()
+
     def _select_best_account(self, _btn: Gtk.Button) -> None:
-        if self._payload and self._payload.get("best_account"):
-            self._selected_email = str(self._payload["best_account"])
+        if not self._payload:
+            return
+        target = _find_active_local_account(self._payload.get("accounts") or [])
+        email = str(target["email"]) if target else str(self._payload.get("best_account") or "")
+        if email:
+            self._selected_email = email
             self._render_detail_pane()
             self._render_accounts_grid()
 
@@ -1649,17 +1728,19 @@ class MainDashboardWindow(Gtk.Window):
 
     def _render_account_card(self, acc: Dict[str, Any], style: str) -> Gtk.Widget:
         email = str(acc.get("email") or "")
-        is_best = bool(acc.get("is_best"))
+        is_codex = acc.get("provider") == "codex"
+        is_highlight = bool(acc.get("is_active_local")) and not is_codex
         is_sel = email == self._selected_email
         status = acc.get("status", "pending")
         groups = acc.get("groups") or {}
         show_argon = bool(self._settings.get("show_argon_in_pro", True))
+        sort_by = str(self._settings.get("sort_by", "best_quota"))
 
         if style == "table":
             row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
             row.set_hexpand(True)
             row.get_style_context().add_class("ag-compact-table-row")
-            if is_best:
+            if is_highlight:
                 row.get_style_context().add_class("ag-compact-table-row-best")
             if is_sel:
                 row.get_style_context().add_class("ag-card-selected")
@@ -1682,11 +1763,16 @@ class MainDashboardWindow(Gtk.Window):
             sl.set_size_request(62, -1)
             row.pack_start(sl, False, False, 0)
 
-            gm = _extract_group_metrics(groups.get("gemini") or {}, show_argon=False, compact=False, table_mode=True)
-            cm = _extract_group_metrics(groups.get("claude_gpt") or {}, show_argon=False, compact=False, table_mode=True)
-            row.pack_start(charts.build_group_widget("table", gm + cm, compact=False), False, False, 0)
+            if is_codex:
+                cxm = _extract_group_metrics(groups.get("codex") or {}, show_argon=False, compact=False, table_mode=True)
+                tbl_m = (cxm[:2] + [("", None, "", ""), ("", None, "", "")])[:4]
+            else:
+                gm = _extract_group_metrics(groups.get("gemini") or {}, show_argon=False, compact=False, table_mode=True)
+                cm = _extract_group_metrics(groups.get("claude_gpt") or {}, show_argon=False, compact=False, table_mode=True)
+                tbl_m = (gm[:2] + cm[:2])[:4]
+            row.pack_start(charts.build_group_widget("table", tbl_m, compact=False), False, False, 0)
 
-            rst = Gtk.Label(label=_earliest_reset_for_account(acc) or "N/D", xalign=1)
+            rst = Gtk.Label(label=_earliest_reset_for_account(acc, sort_by=sort_by) or "N/D", xalign=1)
             rst.get_style_context().add_class("ag-compact-sub")
             rst.set_size_request(52, -1)
             row.pack_end(rst, False, False, 0)
@@ -1699,7 +1785,7 @@ class MainDashboardWindow(Gtk.Window):
         card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         ctx = card.get_style_context()
         ctx.add_class("ag-card")
-        if is_best:
+        if is_highlight:
             ctx.add_class("ag-card-best")
         if is_sel:
             ctx.add_class("ag-card-selected")
@@ -1713,9 +1799,6 @@ class MainDashboardWindow(Gtk.Window):
         em_lbl.set_tooltip_text(email)
         top.pack_start(em_lbl, True, True, 0)
 
-        is_codex = acc.get("provider") == "codex"
-        if is_best:
-            top.pack_start(_make_chip("Melhor livre", "ag-chip-best"), False, False, 0)
         if acc.get("is_active_local"):
             top.pack_start(_make_chip("Ativa aqui", "ag-chip-active"), False, False, 0)
         if is_codex:
@@ -1801,20 +1884,19 @@ class MainDashboardWindow(Gtk.Window):
         for key, lbl in FILTER_OPTIONS:
             self._filter_btns[key].set_label(f"{lbl} ({counts[key]})" if key in ("all", "ok") or counts[key] else lbl)
 
-        best_email = self._payload.get("best_account")
         all_accs = self._payload.get("accounts") or []
-        if best_email and len(all_accs) >= 2:
-            best_acc = next((a for a in all_accs if a.get("email") == best_email), None)
-            if best_acc:
-                g = best_acc.get("groups") or {}
-                g5 = (g.get("gemini") or {}).get("window_5h", {}).get("remaining_pct")
-                gw = (g.get("gemini") or {}).get("window_weekly", {}).get("remaining_pct")
-                c5 = (g.get("claude_gpt") or {}).get("window_5h", {}).get("remaining_pct")
-                self._best_strip_lbl.set_markup(
-                    f"<b>Melhor livre:</b> {GLib.markup_escape_text(best_email)}  ·  "
-                    f"Gemini 5h: {charts.fmt_pct(g5)}  ·  Sem: {charts.fmt_pct(gw)}  ·  Claude 5h: {charts.fmt_pct(c5)}"
-                )
-                self._best_strip.show_all()
+        active_acc = _find_active_local_account(all_accs)
+        if active_acc and len(all_accs) >= 2:
+            a_em = str(active_acc.get("email") or "")
+            g = active_acc.get("groups") or {}
+            g5 = (g.get("gemini") or {}).get("window_5h", {}).get("remaining_pct")
+            gw = (g.get("gemini") or {}).get("window_weekly", {}).get("remaining_pct")
+            c5 = (g.get("claude_gpt") or {}).get("window_5h", {}).get("remaining_pct")
+            self._best_strip_lbl.set_markup(
+                f"<b>Conectada neste PC:</b> {GLib.markup_escape_text(a_em)}  ·  "
+                f"Gemini 5h: {charts.fmt_pct(g5)}  ·  Sem: {charts.fmt_pct(gw)}  ·  Claude 5h: {charts.fmt_pct(c5)}"
+            )
+            self._best_strip.show_all()
         else:
             self._best_strip.hide()
 

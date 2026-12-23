@@ -415,7 +415,7 @@ class HorizontalBarRowWidget(Gtk.DrawingArea):
 
 
 class SegmentedBarRowWidget(Gtk.DrawingArea):
-    """Barra segmentada (5 blocos no popup, 10 blocos na janela)."""
+    """Barra segmentada (10 blocos no popup e na janela)."""
 
     def __init__(
         self,
@@ -443,21 +443,21 @@ class SegmentedBarRowWidget(Gtk.DrawingArea):
     def _on_draw(self, widget: Gtk.Widget, cr: cairo.Context) -> bool:
         alloc = widget.get_allocation()
         w, h = alloc.width, alloc.height
-        segs = 5 if self.compact else 10
-        gap = 2.0
+        segs = 10
+        gap = 1.2 if self.compact else 2.0
         color = quota_color(self.pct)
 
         if self.compact:
-            bar_x, pct_w = 26.0, 28.0
-            bar_w = max(24.0, w - bar_x - pct_w - 4.0)
+            bar_x, pct_w = 24.0, 27.0
+            bar_w = max(36.0, w - bar_x - pct_w - 3.0)
             seg_w = (bar_w - gap * (segs - 1)) / segs
             seg_h = 8.0
             seg_y = (h - seg_h) / 2.0
-            _draw_left_text(cr, 0.0, h / 2.0, self.label, 9.2, _COLOR_TEXT_SEC)
-            full_cnt = int(round(max(0.0, min(100.0, self.pct)) / 20.0)) if self.pct is not None else 0
+            _draw_left_text(cr, 0.0, h / 2.0, self.label, 9.0, _COLOR_TEXT_SEC)
+            full_cnt = int(round(max(0.0, min(100.0, self.pct)) / 10.0)) if self.pct is not None else 0
             for idx in range(segs):
                 x = bar_x + idx * (seg_w + gap)
-                _rounded_rect(cr, x, seg_y, seg_w, seg_h, 2.0)
+                _rounded_rect(cr, x, seg_y, seg_w, seg_h, 1.2)
                 if self.pct is not None and idx < full_cnt:
                     cr.set_source_rgb(*color)
                 else:

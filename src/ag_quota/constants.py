@@ -7,7 +7,7 @@ from pathlib import Path
 
 APP_ID = "antigravity-quota-monitor"
 APP_NAME = "Antigravity Quota Monitor"
-APP_VERSION = "1.2.1"
+APP_VERSION = "1.2.2"
 SCHEMA_VERSION = 1
 GITHUB_REPO = "oandrematos/antigravity-quota-monitor"
 
@@ -16,7 +16,7 @@ CHART_STYLES = (
     ("horizontal", "Horizontal", "Barras enxutas sem linha extra de reset"),
     ("vertical", "Vertical", "Colunas estilo equalizador lado a lado"),
     ("gauge", "Semi-anel", "Arco de 180 graus compacto"),
-    ("segmented", "Segmentado", "Blocos em degraus (5 no popup, 10 na janela)"),
+    ("segmented", "Segmentado", "10 blocos em degraus (popup e janela)"),
     ("table", "Tabela densa", "Micro-barras de 4px (11+ contas no popup)"),
 )
 VALID_CHART_STYLES = tuple(k for k, _, _ in CHART_STYLES)

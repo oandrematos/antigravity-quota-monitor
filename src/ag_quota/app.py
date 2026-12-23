@@ -109,6 +109,8 @@ class QuotaMonitorApp:
             on_open_main=self.handle_open_main,
             on_add_account=self.handle_add_account,
             on_cycle_mode=self.handle_cycle_mode,
+            on_sort_change=self.handle_sort_change_from_popup,
+            on_refresh_active=self.handle_refresh_active_local,
             on_quit=self.handle_quit,
             initial_settings=initial_settings,
             demo_mode=demo_20,
@@ -172,6 +174,27 @@ class QuotaMonitorApp:
         if busy:
             self._update_tray(busy=True)
         return False
+
+    def handle_sort_change_from_popup(self, sort_by: str) -> None:
+        self.handle_settings_change({"sort_by": sort_by})
+        self.main_window.sync_sort_setting(sort_by)
+
+    def handle_refresh_active_local(self) -> None:
+        if self.demo_20 or not self.store:
+            return
+        active = local_detect.detect_local_active_accounts(force=True)
+        prev = getattr(self, "_last_active_local", None)
+        if active != prev:
+            self._last_active_local = dict(active)
+            self.store.set_active_local(active)
+            payload = self.store.build_public_export()
+            self._latest_payload = payload
+            self.popup.update_payload(payload)
+            self.main_window.update_payload(payload)
+
+    def _active_local_tick(self) -> bool:
+        self.handle_refresh_active_local()
+        return True
 
     def handle_toggle_popup(self, anchor: Optional[Tuple[int, int]] = None) -> None:
         if not self.popup.get_visible() and anchor is None and self.tray:
@@ -519,6 +542,10 @@ class QuotaMonitorApp:
 
         if self.store and bool(self.store.get_settings().get("check_updates_on_start", True)):
             GLib.timeout_add_seconds(5, lambda: (self.handle_check_updates(silent=True), False)[1])
+
+        if self.store and not self.demo_20:
+            self._last_active_local = local_detect.detect_local_active_accounts(force=True)
+            GLib.timeout_add_seconds(15, self._active_local_tick)
 
         if self.open_window:
             self.main_window.present_page("accounts")
