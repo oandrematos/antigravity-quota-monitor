@@ -1,0 +1,125 @@
+import 'dart:convert';
+import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
+import '../models/quota_models.dart';
+
+class SyncConfig {
+  final String url;
+  final String readToken;
+  final String chartStyle;
+  final String sortBy;
+  final String themeId;
+  final String appearanceMode; // 'system' | 'light' | 'dark'
+  final int refreshSeconds;
+
+  const SyncConfig({
+    this.url = '',
+    this.readToken = '',
+    this.chartStyle = 'circular',
+    this.sortBy = 'reset_weekly',
+    this.themeId = 'antigravity-slate',
+    this.appearanceMode = 'system',
+    this.refreshSeconds = 120,
+  });
+
+  SyncConfig copyWith({
+    String? url,
+    String? readToken,
+    String? chartStyle,
+    String? sortBy,
+    String? themeId,
+    String? appearanceMode,
+    int? refreshSeconds,
+  }) {
+    return SyncConfig(
+      url: url ?? this.url,
+      readToken: readToken ?? this.readToken,
+      chartStyle: chartStyle ?? this.chartStyle,
+      sortBy: sortBy ?? this.sortBy,
+      themeId: themeId ?? this.themeId,
+      appearanceMode: appearanceMode ?? this.appearanceMode,
+      refreshSeconds: refreshSeconds ?? this.refreshSeconds,
+    );
+  }
+}
+
+class SyncService {
+  static const _kUrl = 'sync_url';
+  static const _kToken = 'sync_read_token';
+  static const _kChart = 'chart_style';
+  static const _kSort = 'sort_by';
+  static const _kTheme = 'theme_id';
+  static const _kMode = 'appearance_mode';
+  static const _kInterval = 'refresh_seconds';
+  static const _kCacheJson = 'cached_quotas_json';
+
+  Future<SyncConfig> loadConfig() async {
+    final prefs = await SharedPreferences.getInstance();
+    return SyncConfig(
+      url: prefs.getString(_kUrl) ?? '',
+      readToken: prefs.getString(_kToken) ?? '',
+      chartStyle: prefs.getString(_kChart) ?? 'circular',
+      sortBy: prefs.getString(_kSort) ?? 'reset_weekly',
+      themeId: prefs.getString(_kTheme) ?? 'antigravity-slate',
+      appearanceMode: prefs.getString(_kMode) ?? 'system',
+      refreshSeconds: prefs.getInt(_kInterval) ?? 120,
+    );
+  }
+
+  Future<void> saveConfig(SyncConfig cfg) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_kUrl, cfg.url.trim());
+    await prefs.setString(_kToken, cfg.readToken.trim());
+    await prefs.setString(_kChart, cfg.chartStyle);
+    await prefs.setString(_kSort, cfg.sortBy);
+    await prefs.setString(_kTheme, cfg.themeId);
+    await prefs.setString(_kMode, cfg.appearanceMode);
+    await prefs.setInt(_kInterval, cfg.refreshSeconds);
+  }
+
+  Future<QuotaSnapshot?> loadCachedSnapshot() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_kCacheJson);
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      return QuotaSnapshot.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<QuotaSnapshot> fetchRemoteQuotas(String baseUrl, String readToken) async {
+    final clean = baseUrl.trim().replaceAll(RegExp(r'/+$'), '');
+    final uri = Uri.parse('$clean/v1/quotas');
+    final resp = await http.get(
+      uri,
+      headers: {
+        'Accept': 'application/json',
+        if (readToken.trim().isNotEmpty) 'Authorization': 'Bearer ${readToken.trim()}',
+      },
+    ).timeout(const Duration(seconds: 15));
+    if (resp.statusCode != 200) {
+      throw Exception('HTTP ${resp.statusCode} ao consultar Cloudflare Sync.');
+    }
+    final data = jsonDecode(resp.body) as Map<String, dynamic>;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_kCacheJson, resp.body);
+    return QuotaSnapshot.fromJson(data);
+  }
+
+  Future<String> fetchRemoteVaultEnvelope(String baseUrl, String readToken) async {
+    final clean = baseUrl.trim().replaceAll(RegExp(r'/+$'), '');
+    final uri = Uri.parse('$clean/v1/vault');
+    final resp = await http.get(
+      uri,
+      headers: {
+        'Accept': 'application/json',
+        if (readToken.trim().isNotEmpty) 'Authorization': 'Bearer ${readToken.trim()}',
+      },
+    ).timeout(const Duration(seconds: 15));
+    if (resp.statusCode != 200) {
+      throw Exception('HTTP ${resp.statusCode} ao baixar cofre .agvault.');
+    }
+    return resp.body;
+  }
+}

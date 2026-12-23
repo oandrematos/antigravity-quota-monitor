@@ -7,7 +7,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Any, Callable, Dict, Optional
 
-from . import cloudcode, codex, constants, local_detect, oauth, security, store
+from . import cloudcode, codex, constants, local_detect, oauth, security, store, sync_client
 
 logger = security.get_logger("ag_quota.collector")
 
@@ -201,6 +201,16 @@ class QuotaCollector:
                         except Exception as exc:
                             logger.error("Erro inesperado em worker de coleta: %s", security.redact_secrets(str(exc)))
             payload = self.store.export_quotas()
+            settings = self.store.get_settings()
+            if settings.get("sync_enabled") and settings.get("sync_url") and settings.get("sync_write_token"):
+                try:
+                    sync_client.push_quotas(
+                        str(settings["sync_url"]),
+                        str(settings["sync_write_token"]),
+                        payload,
+                    )
+                except sync_client.SyncError as exc:
+                    logger.warning("Push Cloudflare ignorado: %s", exc)
             if self.on_update:
                 self.on_update(payload)
             return payload

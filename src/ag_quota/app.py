@@ -15,7 +15,7 @@ import gi
 gi.require_version("Gtk", "3.0")
 from gi.repository import GLib, Gtk  # noqa: E402
 
-from . import codex, collector, constants, local_detect, oauth, security, store, themes, tray, ui, updater, vault
+from . import codex, collector, constants, local_detect, oauth, security, store, sync_client, themes, tray, ui, updater, vault
 
 logger = security.get_logger("ag_quota.app")
 
@@ -572,6 +572,8 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser.add_argument("--import-codex", action="store_true", help="Importa sessao local do ChatGPT / Codex (~/.codex/auth.json).")
     parser.add_argument("--export-vault", metavar="ARQUIVO", help="Exporta contas em cofre E2EE (.agvault) pedindo senha no terminal.")
     parser.add_argument("--import-vault", metavar="ARQUIVO", help="Importa contas de cofre E2EE (.agvault) pedindo senha no terminal.")
+    parser.add_argument("--sync-push", action="store_true", help="Envia quotas.json atual para o Cloudflare Worker configurado.")
+    parser.add_argument("--sync-pull", action="store_true", help="Consulta e imprime resumo do ultimo snapshot no Cloudflare Worker.")
     parser.add_argument("--check-update", action="store_true", help="Verifica releases OTA no GitHub e imprime resultado.")
     parser.add_argument("--once", action="store_true", help="Executa coleta unica em CLI, atualiza quotas.json e sai.")
     parser.add_argument("--print-json", action="store_true", help="Com --once, imprime o JSON sanitizado.")
@@ -620,6 +622,22 @@ def main(argv: Optional[list[str]] = None) -> int:
         n = st.import_vault_records(inner["accounts"])
         st.export_quotas()
         print(f"Cofre importado com sucesso: {n} conta(s) mesclada(s).")
+        return 0
+
+    if args.sync_push:
+        st = store.AccountStore()
+        cfg = st.get_settings()
+        payload = st.build_public_export()
+        res = sync_client.push_quotas(str(cfg.get("sync_url") or ""), str(cfg.get("sync_write_token") or ""), payload)
+        print(json.dumps(res, ensure_ascii=False, indent=2))
+        return 0
+
+    if args.sync_pull:
+        st = store.AccountStore()
+        cfg = st.get_settings()
+        tok = str(cfg.get("sync_read_token") or cfg.get("sync_write_token") or "")
+        data = sync_client.pull_quotas(str(cfg.get("sync_url") or ""), tok)
+        print(json.dumps({"summary": data.get("summary"), "synced_at": data.get("synced_at"), "accounts": len(data.get("accounts") or [])}, ensure_ascii=False, indent=2))
         return 0
 
     if not args.demo_20 and not args.once:

@@ -53,6 +53,8 @@ antigravity-quota-monitor --refresh      # Forca atualizacao imediata
 antigravity-quota-monitor --import-codex # Importa cota ChatGPT / Codex (~/.codex/auth.json)
 antigravity-quota-monitor --export-vault backup.agvault # Exporta cofre E2EE (Scrypt + AES-256-GCM)
 antigravity-quota-monitor --import-vault backup.agvault # Importa cofre E2EE
+antigravity-quota-monitor --sync-push # Envia quotas.json para o Cloudflare Worker configurado
+antigravity-quota-monitor --sync-pull # Consulta resumo do ultimo snapshot remoto
 antigravity-quota-monitor --check-update # Verifica releases OTA no GitHub
 antigravity-quota-monitor --once         # Coleta unica em CLI e atualiza quotas.json
 antigravity-quota-monitor --demo-20      # Demonstracao isolada com 24 contas sinteticas

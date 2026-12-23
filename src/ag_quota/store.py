@@ -29,6 +29,10 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
     "github_repo": constants.GITHUB_REPO,
     "window_width": 1040,
     "window_height": 700,
+    "sync_enabled": False,
+    "sync_url": "",
+    "sync_write_token": "",
+    "sync_read_token": "",
 }
 
 VALID_SORT_KEYS = (

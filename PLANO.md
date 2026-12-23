@@ -100,9 +100,13 @@
 - [x] Cofre E2EE `.agvault` (`src/ag_quota/vault.py`: Scrypt + AES-256-GCM, `chmod 600`) com UI e CLI (`--export-vault`, `--import-vault`)
 - [x] Testes automatizados (19/19), build/install `.deb` v1.2.0, prova real com Codex + badge `Ativa aqui` + prints, release GitHub `v1.2.0` e sync Google Drive
 
-### Fase 8 (Proxima): Sync Cloudflare Worker + KV/D1 & Apps Flutter (Windows + Android)
-- [ ] Cloudflare Worker + KV/D1 (subdominio proprio, tokens separados read/write + `vault.enc` E2EE)
-- [ ] App Flutter compartilhando UI, 6 estilos de grafico e 16 temas para Windows (tray) e Android (app + widget)
+### Fase 8: Monorepo — Sync Cloudflare Worker + KV & App Flutter (Windows + Android)
+- [x] Backend Cloudflare Worker + KV (`cloudflare-sync/`): `/health`, `/v1/quotas`, `/v1/vault` com Bearer separado (`WRITE_TOKEN`/`READ_TOKEN`), comparacao constant-time, bloqueio automatico de campos de segredo e guia de deploy
+- [x] Cliente sync no Linux (`src/ag_quota/sync_client.py`, `--sync-push` / `--sync-pull` e push automatico opcional apos cada coleta em `collector.py`)
+- [x] App Flutter Windows + Android (`flutter_app/`): modelos `quotas.json` v1 (Google + Codex + `is_active_local` + `is_trial`/`trial_days_left` + `family_role`/`family_group`), 6 estilos de grafico (incluindo `segmented` com 10 blocos), 8 paletas x claro/escuro = 16 temas, ordenacao `reset_weekly`/`reset_5h`, cache offline e decodificador E2EE `.agvault` (Scrypt + AES-256-GCM)
+- [x] Workflow CI `.github/workflows/flutter-release.yml` (build Android APK + Windows ZIP em tags `v*` ou manual)
+- [x] Testes Python (`20/20 OK`), `flutter analyze --no-fatal-infos` (0 erros) e `flutter test` (`1/1 OK`)
+- [ ] Deploy final do Worker no painel Cloudflare pelo Diretor (`wrangler login` → `kv namespace create` → `secret put` → `wrangler deploy`)
 
 ---
 
