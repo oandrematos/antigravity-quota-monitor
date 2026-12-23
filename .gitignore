@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.venv/
+
+# Build artifacts
+dist/
+build/
+*.deb
+
+# Secrets & local user state (NEVER commit!)
+accounts.json
+oauth.json
+quotas.json
+settings.json
+*.token
+*.key
+*.pem
+.env
+*.log
+*.bak
+
+# Temporary captures/screenshots kept out of git unless curated
+*.tmp

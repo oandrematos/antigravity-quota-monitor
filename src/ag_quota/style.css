@@ -1,0 +1,294 @@
+/* Antigravity Quota Monitor (Skuld) — Tema Dark Glass Moderno */
+
+window.ag-popup {
+    background-color: #0b1120;
+    color: #e2e8f0;
+    font-family: "Inter", "Cantarell", "Ubuntu", sans-serif;
+    font-size: 13px;
+}
+
+.ag-root {
+    background-image: linear-gradient(160deg, rgba(15, 23, 42, 0.98), rgba(11, 17, 32, 0.99));
+    border: 1px solid rgba(148, 163, 184, 0.14);
+    border-radius: 4px;
+    padding: 12px 14px 10px 14px;
+}
+
+.ag-header {
+    padding-bottom: 10px;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.12);
+}
+
+.ag-title {
+    font-size: 15px;
+    font-weight: 700;
+    color: #f8fafc;
+}
+
+.ag-subtitle {
+    font-size: 11px;
+    color: #94a3b8;
+}
+
+.ag-summary-row {
+    margin-top: 8px;
+    margin-bottom: 6px;
+}
+
+.ag-chip {
+    border-radius: 999px;
+    padding: 2px 8px;
+    min-height: 18px;
+    font-size: 10.5px;
+    font-weight: 600;
+    background-color: rgba(51, 65, 85, 0.65);
+    color: #cbd5e1;
+}
+
+.ag-chip-ok {
+    background-color: rgba(16, 185, 129, 0.18);
+    color: #6ee7b7;
+    border: 1px solid rgba(16, 185, 129, 0.32);
+}
+
+.ag-chip-warn {
+    background-color: rgba(245, 158, 11, 0.18);
+    color: #fcd34d;
+    border: 1px solid rgba(245, 158, 11, 0.32);
+}
+
+.ag-chip-err {
+    background-color: rgba(244, 63, 94, 0.18);
+    color: #fda4af;
+    border: 1px solid rgba(244, 63, 94, 0.32);
+}
+
+.ag-chip-best {
+    background-color: rgba(56, 189, 248, 0.18);
+    color: #7dd3fc;
+    border: 1px solid rgba(56, 189, 248, 0.38);
+}
+
+.ag-chip-plan {
+    background-color: rgba(139, 92, 246, 0.18);
+    color: #c4b5fd;
+    border: 1px solid rgba(139, 92, 246, 0.32);
+}
+
+.ag-banner {
+    background-color: rgba(14, 116, 144, 0.22);
+    border: 1px solid rgba(56, 189, 248, 0.35);
+    border-radius: 10px;
+    padding: 8px 10px;
+    margin-top: 8px;
+}
+
+.ag-banner-error {
+    background-color: rgba(159, 18, 57, 0.24);
+    border-color: rgba(251, 113, 133, 0.38);
+}
+
+.ag-banner-ok {
+    background-color: rgba(6, 95, 70, 0.26);
+    border-color: rgba(52, 211, 153, 0.42);
+}
+
+.ag-toolbar {
+    margin-top: 8px;
+    margin-bottom: 8px;
+}
+
+button.ag-btn {
+    background-image: none;
+    background-color: rgba(30, 41, 59, 0.9);
+    border: 1px solid rgba(148, 163, 184, 0.2);
+    border-radius: 8px;
+    color: #e2e8f0;
+    padding: 5px 10px;
+    font-size: 12px;
+    font-weight: 600;
+    box-shadow: none;
+}
+
+button.ag-btn:hover {
+    background-color: rgba(51, 65, 85, 0.95);
+    border-color: rgba(148, 163, 184, 0.38);
+}
+
+button.ag-btn-primary {
+    background-color: #0284c7;
+    border-color: #38bdf8;
+    color: #f8fafc;
+}
+
+button.ag-btn-primary:hover {
+    background-color: #0369a1;
+}
+
+button.ag-btn-danger {
+    background-color: rgba(190, 18, 60, 0.25);
+    border-color: rgba(244, 63, 94, 0.4);
+    color: #fda4af;
+}
+
+button.ag-btn-danger:hover {
+    background-color: rgba(190, 18, 60, 0.42);
+}
+
+button.ag-btn-small {
+    padding: 3px 8px;
+    font-size: 11px;
+    border-radius: 6px;
+}
+
+button.ag-btn-ghost {
+    background-color: transparent;
+    border-color: transparent;
+    color: #94a3b8;
+    padding: 3px 7px;
+}
+
+button.ag-btn-ghost:hover {
+    background-color: rgba(51, 65, 85, 0.5);
+    color: #f8fafc;
+}
+
+entry.ag-search {
+    background-color: rgba(15, 23, 42, 0.9);
+    border: 1px solid rgba(148, 163, 184, 0.22);
+    border-radius: 8px;
+    color: #e2e8f0;
+    padding: 4px 8px;
+    min-height: 28px;
+    font-size: 12px;
+}
+
+combobox button.combo {
+    background-image: none;
+    background-color: rgba(15, 23, 42, 0.9);
+    border: 1px solid rgba(148, 163, 184, 0.22);
+    border-radius: 8px;
+    color: #e2e8f0;
+    padding: 3px 8px;
+    min-height: 28px;
+    font-size: 12px;
+    box-shadow: none;
+}
+
+.ag-scroll {
+    background-color: transparent;
+    border: none;
+}
+
+.ag-card {
+    background-color: rgba(15, 23, 42, 0.85);
+    border: 1px solid rgba(148, 163, 184, 0.14);
+    border-radius: 10px;
+    padding: 9px 11px;
+    margin-bottom: 7px;
+}
+
+.ag-card-best {
+    background-image: linear-gradient(135deg, rgba(14, 116, 144, 0.18), rgba(15, 23, 42, 0.92));
+    border: 1px solid rgba(56, 189, 248, 0.5);
+}
+
+.ag-card-err {
+    border-color: rgba(244, 63, 94, 0.35);
+    background-color: rgba(30, 15, 25, 0.78);
+}
+
+.ag-email {
+    font-size: 12.5px;
+    font-weight: 700;
+    color: #f1f5f9;
+}
+
+.ag-meta {
+    font-size: 10.5px;
+    color: #94a3b8;
+}
+
+.ag-group-title {
+    font-size: 10.5px;
+    font-weight: 700;
+    color: #cbd5e1;
+    letter-spacing: 0.3px;
+}
+
+.ag-bar-label {
+    font-size: 10.5px;
+    color: #94a3b8;
+}
+
+.ag-bar-value {
+    font-size: 10.5px;
+    font-weight: 700;
+    color: #f1f5f9;
+}
+
+progressbar trough {
+    background-color: rgba(51, 65, 85, 0.65);
+    border-radius: 999px;
+    min-height: 7px;
+    border: none;
+}
+
+progressbar progress {
+    border-radius: 999px;
+    min-height: 7px;
+    border: none;
+}
+
+progressbar.ag-bar-high progress {
+    background-image: linear-gradient(90deg, #10b981, #34d399);
+}
+
+progressbar.ag-bar-mid progress {
+    background-image: linear-gradient(90deg, #d97706, #fbbf24);
+}
+
+progressbar.ag-bar-low progress {
+    background-image: linear-gradient(90deg, #e11d48, #fb7185);
+}
+
+progressbar.ag-bar-empty progress {
+    background-color: transparent;
+}
+
+.ag-details {
+    margin-top: 7px;
+    padding-top: 7px;
+    border-top: 1px dashed rgba(148, 163, 184, 0.18);
+}
+
+.ag-model-row {
+    font-size: 11px;
+    color: #cbd5e1;
+    padding: 1px 0;
+}
+
+.ag-empty {
+    background-color: rgba(15, 23, 42, 0.6);
+    border: 1px dashed rgba(148, 163, 184, 0.25);
+    border-radius: 12px;
+    padding: 24px 18px;
+}
+
+.ag-footer {
+    padding-top: 8px;
+    margin-top: 4px;
+    border-top: 1px solid rgba(148, 163, 184, 0.12);
+    font-size: 11px;
+    color: #94a3b8;
+}
+
+scrollbar slider {
+    background-color: rgba(148, 163, 184, 0.35);
+    border-radius: 999px;
+    min-width: 6px;
+}
+
+scrollbar slider:hover {
+    background-color: rgba(148, 163, 184, 0.55);
+}

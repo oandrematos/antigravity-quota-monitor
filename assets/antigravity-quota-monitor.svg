@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0F172A"/>
+      <stop offset="100%" stop-color="#1E293B"/>
+    </linearGradient>
+    <linearGradient id="arc" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#10B981"/>
+      <stop offset="55%" stop-color="#06B6D4"/>
+      <stop offset="100%" stop-color="#60A5FA"/>
+    </linearGradient>
+    <linearGradient id="sand" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#6EE7B7"/>
+      <stop offset="100%" stop-color="#38BDF8"/>
+    </linearGradient>
+  </defs>
+  <!-- Fundo arredondado -->
+  <rect x="12" y="12" width="232" height="232" rx="56" fill="url(#bg)" stroke="#334155" stroke-width="6"/>
+  <!-- Trilha circular da cota -->
+  <circle cx="128" cy="128" r="82" fill="none" stroke="#1E293B" stroke-width="20"/>
+  <circle cx="128" cy="128" r="82" fill="none" stroke="#334155" stroke-width="18" opacity="0.55"/>
+  <!-- Arco de progresso (cota livre) -->
+  <path d="M 128 46 A 82 82 0 1 1 60 174" fill="none" stroke="url(#arc)" stroke-width="18" stroke-linecap="round"/>
+  <!-- Ampulheta Skuld minimalista -->
+  <path d="M 96 86 L 160 86" stroke="#E2E8F0" stroke-width="10" stroke-linecap="round"/>
+  <path d="M 96 170 L 160 170" stroke="#E2E8F0" stroke-width="10" stroke-linecap="round"/>
+  <path d="M 103 91 C 103 116 122 121 128 128 C 134 121 153 116 153 91 Z" fill="url(#sand)" opacity="0.32" stroke="#E2E8F0" stroke-width="6" stroke-linejoin="round"/>
+  <path d="M 103 165 C 103 140 122 135 128 128 C 134 135 153 140 153 165 Z" fill="url(#sand)" opacity="0.92" stroke="#E2E8F0" stroke-width="6" stroke-linejoin="round"/>
+  <!-- Gotinha central -->
+  <circle cx="128" cy="142" r="5" fill="#0F172A" opacity="0.2"/>
+</svg>
