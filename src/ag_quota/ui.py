@@ -120,6 +120,14 @@ def short_plan_name(plan: Optional[str], tier: Optional[str] = None) -> str:
         return ""
     low = (plan or "").lower()
     tlow = (tier or "").lower()
+    if "codex" in tlow or "chatgpt" in low:
+        if "plus" in low or "plus" in tlow:
+            return "Plus"
+        if "pro" in low or "pro" in tlow:
+            return "Pro"
+        if "team" in low or "team" in tlow:
+            return "Team"
+        return "Codex"
     if "ultra" in low or "ultra" in tlow:
         return "Ultra"
     if "pro" in low or "g1-pro" in tlow:
@@ -133,6 +141,29 @@ def short_plan_name(plan: Optional[str], tier: Optional[str] = None) -> str:
     if "standard" in low:
         return "Std"
     return (plan or tier or "").strip()[:12]
+
+
+def _family_role_label(role: Optional[str]) -> str:
+    if role == "owner":
+        return "Titular"
+    if role == "member":
+        return "Familia"
+    return ""
+
+
+def _trial_chip_info(acc: Dict[str, Any]) -> Optional[Tuple[str, str]]:
+    if not acc.get("is_trial"):
+        return None
+    days = acc.get("trial_days_left")
+    if days is None:
+        return ("Trial", "ag-chip-warn")
+    if int(days) < 0:
+        return ("Trial venc.", "ag-chip-err")
+    if int(days) == 0:
+        return ("Trial hoje", "ag-chip-err")
+    if int(days) <= 7:
+        return (f"Trial {int(days)}d", "ag-chip-warn")
+    return (f"Trial {int(days)}d", "ag-chip-plan")
 
 
 def status_info(acc: Dict[str, Any]) -> Tuple[str, str, str]:
@@ -537,8 +568,15 @@ class CompactTrayPopup(Gtk.Window):
 
         st_txt, st_cls, _ = status_info(acc)
         plan = short_plan_name(acc.get("plan_name"), acc.get("tier"))
+        is_codex = acc.get("provider") == "codex"
+        is_active_local = bool(acc.get("is_active_local"))
         rst = _earliest_reset_for_account(acc)
         sub_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4)
+        if is_codex:
+            cx_lbl = Gtk.Label(label="Codex ·", xalign=0)
+            cx_lbl.get_style_context().add_class("ag-compact-sub")
+            cx_lbl.get_style_context().add_class("ag-status-ok")
+            sub_box.pack_start(cx_lbl, False, False, 0)
         if plan:
             p_lbl = Gtk.Label(label=f"{plan} ·", xalign=0)
             p_lbl.get_style_context().add_class("ag-compact-sub")
@@ -547,6 +585,11 @@ class CompactTrayPopup(Gtk.Window):
         s_lbl.get_style_context().add_class("ag-compact-sub")
         s_lbl.get_style_context().add_class(st_cls)
         sub_box.pack_start(s_lbl, False, False, 0)
+        if is_active_local:
+            al_lbl = Gtk.Label(label="· Ativa", xalign=0)
+            al_lbl.get_style_context().add_class("ag-compact-sub")
+            al_lbl.get_style_context().add_class("ag-popup-best")
+            sub_box.pack_start(al_lbl, False, False, 0)
         if rst:
             r_lbl = Gtk.Label(label=f"· {rst}", xalign=0)
             r_lbl.get_style_context().add_class("ag-compact-sub")
@@ -554,17 +597,27 @@ class CompactTrayPopup(Gtk.Window):
         id_col.pack_start(sub_box, False, False, 0)
         main_row.pack_start(id_col, True, True, 0)
 
-        gem_metrics = _extract_group_metrics(groups.get("gemini") or {}, show_argon=show_argon, compact=True, table_mode=(style == "table"))
-        c3p_metrics = _extract_group_metrics(groups.get("claude_gpt") or {}, show_argon=False, compact=True, table_mode=(style == "table"))
+        if is_codex:
+            codex_metrics = _extract_group_metrics(groups.get("codex") or {}, show_argon=False, compact=True, table_mode=(style == "table"))
+            gem_metrics = codex_metrics
+            c3p_metrics = []
+        else:
+            gem_metrics = _extract_group_metrics(groups.get("gemini") or {}, show_argon=show_argon, compact=True, table_mode=(style == "table"))
+            c3p_metrics = _extract_group_metrics(groups.get("claude_gpt") or {}, show_argon=False, compact=True, table_mode=(style == "table"))
 
         if style == "table":
-            all_m = gem_metrics[:2] + c3p_metrics[:2]
+            all_m = gem_metrics[:2] + (c3p_metrics[:2] if c3p_metrics else [])
             main_row.pack_start(charts.build_group_widget("table", all_m, compact=True), False, False, 0)
         else:
             gem_widget = charts.build_group_widget(style, gem_metrics, compact=True)
-            c3p_widget = charts.build_group_widget(style, c3p_metrics, compact=True)
             main_row.pack_start(gem_widget, False, False, 0)
-            main_row.pack_start(c3p_widget, False, False, 0)
+            if c3p_metrics:
+                c3p_widget = charts.build_group_widget(style, c3p_metrics, compact=True)
+                main_row.pack_start(c3p_widget, False, False, 0)
+            else:
+                spacer = Gtk.Box()
+                spacer.set_size_request(88 if style in ("circular", "gauge", "segmented") else 52, -1)
+                main_row.pack_start(spacer, False, False, 0)
 
         is_exp = email in self._expanded
         exp_btn = Gtk.Button(label="▴" if is_exp else "▾")
@@ -657,8 +710,12 @@ class MainDashboardWindow(Gtk.Window):
         on_add_account: Callable[[Optional[str]], None],
         on_cancel_oauth: Callable[[], None],
         on_import_local: Callable[[], None],
+        on_import_codex: Callable[[], None],
         on_remove_account: Callable[[str], None],
         on_set_label: Callable[[str, str], None],
+        on_set_account_meta: Callable[[str, Dict[str, Any]], None],
+        on_export_vault: Callable[[str, str], None],
+        on_import_vault: Callable[[str, str], None],
         on_settings_change: Callable[[Dict[str, Any]], None],
         on_open_quotas_json: Callable[[], None],
         on_open_popup: Callable[[], None],
@@ -677,8 +734,12 @@ class MainDashboardWindow(Gtk.Window):
         self.on_add_account = on_add_account
         self.on_cancel_oauth = on_cancel_oauth
         self.on_import_local = on_import_local
+        self.on_import_codex = on_import_codex
         self.on_remove_account = on_remove_account
         self.on_set_label = on_set_label
+        self.on_set_account_meta = on_set_account_meta
+        self.on_export_vault = on_export_vault
+        self.on_import_vault = on_import_vault
         self.on_settings_change = on_settings_change
         self.on_open_quotas_json = on_open_quotas_json
         self.on_open_popup = on_open_popup
@@ -865,6 +926,12 @@ class MainDashboardWindow(Gtk.Window):
         self._import_btn.set_sensitive(not self.demo_mode)
         self._import_btn.connect("clicked", lambda _b: self.on_import_local())
         header.pack_start(self._import_btn, False, False, 0)
+
+        self._codex_btn = Gtk.Button(label="Importar Codex")
+        self._codex_btn.get_style_context().add_class("ag-btn")
+        self._codex_btn.set_sensitive(not self.demo_mode)
+        self._codex_btn.connect("clicked", lambda _b: self.on_import_codex())
+        header.pack_start(self._codex_btn, False, False, 0)
 
         self._refresh_btn = Gtk.Button(label="Atualizar agora")
         self._refresh_btn.get_style_context().add_class("ag-btn")
@@ -1139,6 +1206,32 @@ class MainDashboardWindow(Gtk.Window):
         card_sys.pack_start(btn_row, False, False, 0)
         wrap.pack_start(card_sys, False, False, 0)
 
+        card_vault = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        card_vault.get_style_context().add_class("ag-settings-card")
+        vl = Gtk.Label(label="Cofre E2EE (.agvault)", xalign=0)
+        vl.get_style_context().add_class("ag-section-title")
+        card_vault.pack_start(vl, False, False, 0)
+        vdesc = Gtk.Label(
+            label="Exporte ou importe logins Google e Codex cifrados com Scrypt + AES-256-GCM para levar ao Windows ou Android.",
+            xalign=0,
+        )
+        vdesc.get_style_context().add_class("ag-muted")
+        vdesc.set_line_wrap(True)
+        card_vault.pack_start(vdesc, False, False, 0)
+        vrow = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        b_vexp = Gtk.Button(label="Exportar logins (.agvault)")
+        b_vexp.get_style_context().add_class("ag-btn")
+        b_vexp.set_sensitive(not self.demo_mode)
+        b_vexp.connect("clicked", lambda _b: self._prompt_vault_export())
+        vrow.pack_start(b_vexp, False, False, 0)
+        b_vimp = Gtk.Button(label="Importar logins (.agvault)")
+        b_vimp.get_style_context().add_class("ag-btn")
+        b_vimp.set_sensitive(not self.demo_mode)
+        b_vimp.connect("clicked", lambda _b: self._prompt_vault_import())
+        vrow.pack_start(b_vimp, False, False, 0)
+        card_vault.pack_start(vrow, False, False, 0)
+        wrap.pack_start(card_vault, False, False, 0)
+
         self._sync_style_visibility()
         scroll.add(wrap)
         return scroll
@@ -1341,6 +1434,81 @@ class MainDashboardWindow(Gtk.Window):
         self._settings["autostart"] = enabled
         self.on_settings_change({"autostart": enabled})
 
+    def _ask_vault_password(self, title: str, confirm: bool) -> Optional[str]:
+        dlg = Gtk.Dialog(title=title, transient_for=self, flags=Gtk.DialogFlags.MODAL)
+        dlg.add_buttons(Gtk.STOCK_CANCEL, Gtk.ResponseType.CANCEL, Gtk.STOCK_OK, Gtk.ResponseType.OK)
+        box = dlg.get_content_area()
+        box.set_spacing(8)
+        box.set_border_width(12)
+        lbl = Gtk.Label(label="Informe a senha mestra do cofre .agvault (min. 6 caracteres):", xalign=0)
+        box.pack_start(lbl, False, False, 0)
+        e1 = Gtk.Entry()
+        e1.set_visibility(False)
+        e1.set_activates_default(True)
+        e1.set_placeholder_text("Senha mestra")
+        box.pack_start(e1, False, False, 0)
+        e2: Optional[Gtk.Entry] = None
+        if confirm:
+            e2 = Gtk.Entry()
+            e2.set_visibility(False)
+            e2.set_activates_default(True)
+            e2.set_placeholder_text("Confirme a senha mestra")
+            box.pack_start(e2, False, False, 0)
+        dlg.set_default_response(Gtk.ResponseType.OK)
+        dlg.show_all()
+        resp = dlg.run()
+        p1 = e1.get_text()
+        p2 = e2.get_text() if e2 is not None else p1
+        dlg.destroy()
+        if resp != Gtk.ResponseType.OK:
+            return None
+        if confirm and p1 != p2:
+            self.show_banner("error", "As senhas do cofre nao conferem.", auto_hide_sec=6)
+            return None
+        return p1
+
+    def _prompt_vault_export(self) -> None:
+        fc = Gtk.FileChooserDialog(
+            title="Exportar cofre E2EE (.agvault)",
+            parent=self,
+            action=Gtk.FileChooserAction.SAVE,
+        )
+        fc.add_buttons(Gtk.STOCK_CANCEL, Gtk.ResponseType.CANCEL, Gtk.STOCK_SAVE, Gtk.ResponseType.OK)
+        fc.set_do_overwrite_confirmation(True)
+        fc.set_current_name("nexus-quotas.agvault")
+        flt = Gtk.FileFilter()
+        flt.set_name("Cofre Antigravity (.agvault)")
+        flt.add_pattern("*.agvault")
+        fc.add_filter(flt)
+        resp = fc.run()
+        path = fc.get_filename()
+        fc.destroy()
+        if resp != Gtk.ResponseType.OK or not path:
+            return
+        pwd = self._ask_vault_password("Proteger cofre .agvault", confirm=True)
+        if pwd is not None:
+            self.on_export_vault(path, pwd)
+
+    def _prompt_vault_import(self) -> None:
+        fc = Gtk.FileChooserDialog(
+            title="Importar cofre E2EE (.agvault)",
+            parent=self,
+            action=Gtk.FileChooserAction.OPEN,
+        )
+        fc.add_buttons(Gtk.STOCK_CANCEL, Gtk.ResponseType.CANCEL, Gtk.STOCK_OPEN, Gtk.ResponseType.OK)
+        flt = Gtk.FileFilter()
+        flt.set_name("Cofre Antigravity (.agvault)")
+        flt.add_pattern("*.agvault")
+        fc.add_filter(flt)
+        resp = fc.run()
+        path = fc.get_filename()
+        fc.destroy()
+        if resp != Gtk.ResponseType.OK or not path:
+            return
+        pwd = self._ask_vault_password("Abrir cofre .agvault", confirm=False)
+        if pwd is not None:
+            self.on_import_vault(path, pwd)
+
     def _on_ota_auto_toggled(self, chk: Gtk.CheckButton) -> None:
         val = chk.get_active()
         self._settings["check_updates_on_start"] = val
@@ -1446,7 +1614,7 @@ class MainDashboardWindow(Gtk.Window):
                 continue
             if self._search_text:
                 q = self._search_text
-                hay = f"{a.get('email','')} {a.get('label','')} {a.get('plan_name','')} {st}".lower()
+                hay = f"{a.get('email','')} {a.get('label','')} {a.get('plan_name','')} {a.get('provider','')} {a.get('family_group','')} {_family_role_label(a.get('family_role'))} {st}".lower()
                 if q not in hay:
                     continue
             out.append(a)
@@ -1518,8 +1686,19 @@ class MainDashboardWindow(Gtk.Window):
         em_lbl.set_tooltip_text(email)
         top.pack_start(em_lbl, True, True, 0)
 
+        is_codex = acc.get("provider") == "codex"
         if is_best:
             top.pack_start(_make_chip("Melhor livre", "ag-chip-best"), False, False, 0)
+        if acc.get("is_active_local"):
+            top.pack_start(_make_chip("Ativa aqui", "ag-chip-active"), False, False, 0)
+        if is_codex:
+            top.pack_start(_make_chip("Codex", "ag-chip-codex"), False, False, 0)
+        role_txt = _family_role_label(acc.get("family_role"))
+        if role_txt:
+            top.pack_start(_make_chip(role_txt, "ag-chip-role"), False, False, 0)
+        trial_info = _trial_chip_info(acc)
+        if trial_info:
+            top.pack_start(_make_chip(trial_info[0], trial_info[1]), False, False, 0)
         plan = short_plan_name(acc.get("plan_name"), acc.get("tier"))
         if plan:
             top.pack_start(_make_chip(plan, "ag-chip-plan"), False, False, 0)
@@ -1528,23 +1707,32 @@ class MainDashboardWindow(Gtk.Window):
         card.pack_start(top, False, False, 0)
 
         if groups:
-            grid_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
-            gem_col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
-            gt = Gtk.Label(label="GEMINI", xalign=0)
-            gt.get_style_context().add_class("ag-group-title")
-            gem_col.pack_start(gt, False, False, 0)
-            gem_m = _extract_group_metrics(groups.get("gemini") or {}, show_argon=show_argon, compact=False)
-            gem_col.pack_start(charts.build_group_widget(style, gem_m, compact=False), False, False, 0)
-            grid_box.pack_start(gem_col, True, True, 0)
+            if is_codex:
+                cx_col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+                cxt = Gtk.Label(label="CHATGPT / CODEX", xalign=0)
+                cxt.get_style_context().add_class("ag-group-title")
+                cx_col.pack_start(cxt, False, False, 0)
+                cx_m = _extract_group_metrics(groups.get("codex") or {}, show_argon=False, compact=False)
+                cx_col.pack_start(charts.build_group_widget(style, cx_m, compact=False), False, False, 0)
+                card.pack_start(cx_col, False, False, 0)
+            else:
+                grid_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+                gem_col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+                gt = Gtk.Label(label="GEMINI", xalign=0)
+                gt.get_style_context().add_class("ag-group-title")
+                gem_col.pack_start(gt, False, False, 0)
+                gem_m = _extract_group_metrics(groups.get("gemini") or {}, show_argon=show_argon, compact=False)
+                gem_col.pack_start(charts.build_group_widget(style, gem_m, compact=False), False, False, 0)
+                grid_box.pack_start(gem_col, True, True, 0)
 
-            c3p_col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
-            ct = Gtk.Label(label="CLAUDE / GPT", xalign=0)
-            ct.get_style_context().add_class("ag-group-title")
-            c3p_col.pack_start(ct, False, False, 0)
-            c3p_m = _extract_group_metrics(groups.get("claude_gpt") or {}, show_argon=False, compact=False)
-            c3p_col.pack_start(charts.build_group_widget(style, c3p_m, compact=False), False, False, 0)
-            grid_box.pack_start(c3p_col, True, True, 0)
-            card.pack_start(grid_box, False, False, 0)
+                c3p_col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+                ct = Gtk.Label(label="CLAUDE / GPT", xalign=0)
+                ct.get_style_context().add_class("ag-group-title")
+                c3p_col.pack_start(ct, False, False, 0)
+                c3p_m = _extract_group_metrics(groups.get("claude_gpt") or {}, show_argon=False, compact=False)
+                c3p_col.pack_start(charts.build_group_widget(style, c3p_m, compact=False), False, False, 0)
+                grid_box.pack_start(c3p_col, True, True, 0)
+                card.pack_start(grid_box, False, False, 0)
         elif acc.get("error_message"):
             er = Gtk.Label(label=str(acc["error_message"]), xalign=0)
             er.get_style_context().add_class("ag-subtitle")
@@ -1664,10 +1852,21 @@ class MainDashboardWindow(Gtk.Window):
         chips.pack_start(_make_chip(st_txt, st_cls), False, False, 0)
         self._detail_pane.pack_start(chips, False, False, 0)
 
-        meta = Gtk.Label(
-            label=f"Fonte: {acc.get('data_source') or 'N/D'}\nLeitura: {format_short_time(acc.get('last_fetched_at'))}\nAuth: {acc.get('auth_source') or 'oauth'}",
-            xalign=0,
-        )
+        meta_lines = [
+            f"Fonte: {acc.get('data_source') or 'N/D'}",
+            f"Leitura: {format_short_time(acc.get('last_fetched_at'))}",
+            f"Auth: {acc.get('auth_source') or 'oauth'}",
+        ]
+        if acc.get("is_active_local"):
+            meta_lines.append("Status local: Ativa neste PC")
+        r_txt = _family_role_label(acc.get("family_role"))
+        if r_txt:
+            fg_txt = f" ({acc['family_group']})" if acc.get("family_group") else ""
+            meta_lines.append(f"Plano: {r_txt}{fg_txt}")
+        if acc.get("is_trial"):
+            end_s = acc.get("trial_ends_at") or "data nao informada"
+            meta_lines.append(f"Teste gratis: ate {end_s}")
+        meta = Gtk.Label(label="\n".join(meta_lines), xalign=0)
         meta.get_style_context().add_class("ag-muted")
         self._detail_pane.pack_start(meta, False, False, 0)
 
@@ -1679,19 +1878,68 @@ class MainDashboardWindow(Gtk.Window):
 
         if not self.demo_mode:
             if self._editing_label:
-                erow = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+                form = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
                 ent = Gtk.Entry()
                 ent.set_text(str(acc.get("label") or ""))
                 ent.set_placeholder_text("Apelido opcional")
                 ent.get_style_context().add_class("ag-search")
-                bsave = Gtk.Button(label="Salvar")
+                form.pack_start(ent, False, False, 0)
+
+                role_combo = Gtk.ComboBoxText()
+                role_opts = (("unknown", "Papel: nao informado"), ("owner", "Titular do plano"), ("member", "Membro da familia"))
+                cur_role = str(acc.get("family_role") or "unknown")
+                r_idx = 0
+                for idx, (rk, rl) in enumerate(role_opts):
+                    role_combo.append(rk, rl)
+                    if rk == cur_role:
+                        r_idx = idx
+                role_combo.set_active(r_idx)
+                form.pack_start(role_combo, False, False, 0)
+
+                grp_ent = Gtk.Entry()
+                grp_ent.set_text(str(acc.get("family_group") or ""))
+                grp_ent.set_placeholder_text("Grupo / vinculo (ex.: Familia 01)")
+                grp_ent.get_style_context().add_class("ag-search")
+                form.pack_start(grp_ent, False, False, 0)
+
+                chk_trial = Gtk.CheckButton(label="Conta em teste gratis (manual)")
+                chk_trial.set_active(bool(acc.get("is_trial", False)))
+                form.pack_start(chk_trial, False, False, 0)
+
+                trial_ent = Gtk.Entry()
+                trial_ent.set_text(str(acc.get("trial_ends_at") or ""))
+                trial_ent.set_placeholder_text("Fim do teste: AAAA-MM-DD")
+                trial_ent.get_style_context().add_class("ag-search")
+                form.pack_start(trial_ent, False, False, 0)
+
+                frow = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+                bsave = Gtk.Button(label="Salvar dados")
                 bsave.get_style_context().add_class("ag-btn")
                 bsave.get_style_context().add_class("ag-btn-primary")
                 bsave.get_style_context().add_class("ag-btn-small")
-                bsave.connect("clicked", lambda _b, em=email, e=ent: (setattr(self, "_editing_label", False), self.on_set_label(em, e.get_text())))
-                erow.pack_start(ent, True, True, 0)
-                erow.pack_end(bsave, False, False, 0)
-                self._detail_pane.pack_start(erow, False, False, 0)
+
+                def _save_meta(_b: Gtk.Button, em: str = email) -> None:
+                    self._editing_label = False
+                    self.on_set_account_meta(
+                        em,
+                        {
+                            "label": ent.get_text(),
+                            "family_role": role_combo.get_active_id() or "unknown",
+                            "family_group": grp_ent.get_text(),
+                            "is_trial": chk_trial.get_active(),
+                            "trial_ends_at": trial_ent.get_text(),
+                        },
+                    )
+
+                bsave.connect("clicked", _save_meta)
+                bcanc = Gtk.Button(label="Cancelar")
+                bcanc.get_style_context().add_class("ag-btn")
+                bcanc.get_style_context().add_class("ag-btn-small")
+                bcanc.connect("clicked", lambda _b: (setattr(self, "_editing_label", False), self._render_detail_pane()))
+                frow.pack_start(bsave, True, True, 0)
+                frow.pack_end(bcanc, False, False, 0)
+                form.pack_start(frow, False, False, 0)
+                self._detail_pane.pack_start(form, False, False, 0)
             else:
                 arow = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
                 b_ref = Gtk.Button(label="Atualizar")
@@ -1700,17 +1948,18 @@ class MainDashboardWindow(Gtk.Window):
                 b_ref.connect("clicked", lambda _b, em=email: self.on_refresh_one(em))
                 arow.pack_start(b_ref, False, False, 0)
 
-                b_lbl = Gtk.Button(label="Apelido")
+                b_lbl = Gtk.Button(label="Editar")
                 b_lbl.get_style_context().add_class("ag-btn")
                 b_lbl.get_style_context().add_class("ag-btn-small")
                 b_lbl.connect("clicked", lambda _b: (setattr(self, "_editing_label", True), self._render_detail_pane()))
                 arow.pack_start(b_lbl, False, False, 0)
 
-                b_rel = Gtk.Button(label="Relogar")
-                b_rel.get_style_context().add_class("ag-btn")
-                b_rel.get_style_context().add_class("ag-btn-small")
-                b_rel.connect("clicked", lambda _b, em=email: self.on_add_account(em))
-                arow.pack_start(b_rel, False, False, 0)
+                if acc.get("provider") != "codex":
+                    b_rel = Gtk.Button(label="Relogar")
+                    b_rel.get_style_context().add_class("ag-btn")
+                    b_rel.get_style_context().add_class("ag-btn-small")
+                    b_rel.connect("clicked", lambda _b, em=email: self.on_add_account(em))
+                    arow.pack_start(b_rel, False, False, 0)
                 self._detail_pane.pack_start(arow, False, False, 0)
 
         m_title = Gtk.Label(label="Modelos individuais", xalign=0)

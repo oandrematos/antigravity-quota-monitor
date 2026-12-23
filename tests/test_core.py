@@ -334,5 +334,123 @@ class TestUpdater(unittest.TestCase):
         self.assertEqual([x["email"] for x in by_wk], ["a@example.com", "b@example.com"])
 
 
+class TestV12CodexVaultAndMeta(unittest.TestCase):
+    def test_parse_codex_usage_real_schema(self):
+        from ag_quota import codex
+
+        payload = {
+            "email": "Dev@Example.com",
+            "account_id": "acct-123",
+            "plan_type": "plus",
+            "rate_limit": {
+                "allowed": True,
+                "limit_reached": False,
+                "primary_window": {
+                    "used_percent": 7,
+                    "limit_window_seconds": 18000,
+                    "reset_after_seconds": 15000,
+                    "reset_at": 1798064028,
+                },
+                "secondary_window": {
+                    "used_percent": 20,
+                    "limit_window_seconds": 604800,
+                    "reset_after_seconds": 380000,
+                    "reset_at": 1798431750,
+                },
+            },
+            "model_usage": {"gpt-6-astra": {"available": True, "available_at": None}},
+        }
+        res = codex.parse_codex_usage(payload)
+        self.assertEqual(res["status"], "ok")
+        self.assertEqual(res["email"], "dev@example.com")
+        self.assertEqual(res["plan_name"], "ChatGPT Plus")
+        cg = res["groups"]["codex"]
+        self.assertEqual(cg["window_5h"]["remaining_pct"], 93.0)
+        self.assertEqual(cg["window_weekly"]["remaining_pct"], 80.0)
+        self.assertEqual(len(res["models"]), 1)
+
+    def test_vault_roundtrip_and_tamper_detection(self):
+        from ag_quota import vault
+
+        records = [
+            {
+                "email": "owner@example.com",
+                "label": "Principal",
+                "provider": "google",
+                "source": "oauth",
+                "access_token": "ya29.FAKE_TOKEN_ABC",
+                "refresh_token": "1//0gFAKE_REFRESH_XYZ",
+                "is_trial": True,
+                "trial_ends_at": "2027-01-15",
+                "family_role": "owner",
+                "family_group": "Grupo 01",
+            }
+        ]
+        blob = vault.export_vault_bytes(records, "senha-segura-123")
+        raw_txt = blob.decode("utf-8")
+        self.assertNotIn("ya29.FAKE_TOKEN_ABC", raw_txt)
+        self.assertNotIn("1//0gFAKE_REFRESH_XYZ", raw_txt)
+        self.assertNotIn("owner@example.com", raw_txt)
+
+        decoded = vault.import_vault_bytes(blob, "senha-segura-123")
+        self.assertEqual(len(decoded["accounts"]), 1)
+        a = decoded["accounts"][0]
+        self.assertEqual(a["access_token"], "ya29.FAKE_TOKEN_ABC")
+        self.assertTrue(a["is_trial"])
+        self.assertEqual(a["family_role"], "owner")
+        self.assertEqual(a["family_group"], "Grupo 01")
+
+        with self.assertRaises(vault.VaultError):
+            vault.import_vault_bytes(blob, "senha-errada")
+
+        import json
+        env = json.loads(raw_txt)
+        env["ciphertext_b64"] = "AAAA" + env["ciphertext_b64"][4:]
+        with self.assertRaises(vault.VaultError):
+            vault.import_vault_bytes(json.dumps(env).encode("utf-8"), "senha-segura-123")
+
+    def test_store_meta_active_local_and_codex_not_best_google(self):
+        from datetime import date, timedelta
+
+        with tempfile.TemporaryDirectory() as tmp:
+            t = Path(tmp)
+            st = store.AccountStore(t / "accounts.json", t / "settings.json", t / "quotas.json")
+            end_str = (date.today() + timedelta(days=5)).isoformat()
+            st.upsert_account("g@example.com", "at1", "rt1", 9999999999, provider="google", source="oauth")
+            st.record_quota_result("g@example.com", {
+                "status": "ok",
+                "plan_name": "Google AI Pro",
+                "groups": {"gemini": {"window_5h": {"remaining_pct": 80.0}}},
+            })
+            st.set_account_meta("g@example.com", is_trial=True, trial_ends_at=end_str, family_role="member", family_group="Casa")
+
+            st.upsert_account("c@example.com", "at2", "rt2", 9999999999, provider="codex", source="codex_local")
+            st.record_quota_result("c@example.com", {
+                "status": "ok",
+                "plan_name": "ChatGPT Plus",
+                "groups": {"codex": {"window_5h": {"remaining_pct": 100.0}}},
+            })
+            st.set_active_local({"antigravity": "g@example.com", "codex": "c@example.com"})
+
+            exp = st.build_public_export()
+            self.assertEqual(exp["best_account"], "g@example.com")
+            by_em = {a["email"]: a for a in exp["accounts"]}
+            self.assertTrue(by_em["g@example.com"]["is_active_local"])
+            self.assertEqual(by_em["g@example.com"]["trial_days_left"], 5)
+            self.assertEqual(by_em["g@example.com"]["family_role"], "member")
+            self.assertEqual(by_em["g@example.com"]["family_group"], "Casa")
+            self.assertTrue(by_em["c@example.com"]["is_active_local"])
+            self.assertEqual(by_em["c@example.com"]["provider"], "codex")
+
+    def test_codex_jwt_email_extraction(self):
+        import base64, json
+        from ag_quota import codex
+
+        hdr = base64.urlsafe_b64encode(b'{"alg":"RS256"}').rstrip(b"=").decode()
+        pay = base64.urlsafe_b64encode(json.dumps({"email": "Codex@Example.com"}).encode()).rstrip(b"=").decode()
+        em = codex.extract_email_from_codex_tokens({"id_token": f"{hdr}.{pay}.sig"})
+        self.assertEqual(em, "codex@example.com")
+
+
 if __name__ == "__main__":
     unittest.main()

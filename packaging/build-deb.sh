@@ -82,7 +82,7 @@ Version: $VERSION
 Section: utils
 Priority: optional
 Architecture: all
-Depends: python3 (>= 3.10), python3-gi, python3-cairo, gir1.2-gtk-3.0, gir1.2-ayatanaappindicator3-0.1, libsecret-tools
+Depends: python3 (>= 3.10), python3-gi, python3-cairo, python3-cryptography, gir1.2-gtk-3.0, gir1.2-ayatanaappindicator3-0.1, libsecret-tools
 Maintainer: Skuld (Frota Nexus) <noreply@local>
 Description: Monitor de cotas Antigravity na bandeja do sistema (Linux)
  Exibe cotas somente leitura de 20+ contas Google do Antigravity

@@ -7,6 +7,7 @@ import json
 import signal
 import sys
 import threading
+from pathlib import Path
 from typing import Any, Dict, Optional, Tuple
 
 import gi
@@ -14,7 +15,7 @@ import gi
 gi.require_version("Gtk", "3.0")
 from gi.repository import GLib, Gtk  # noqa: E402
 
-from . import collector, constants, oauth, security, store, themes, tray, ui, updater
+from . import codex, collector, constants, local_detect, oauth, security, store, themes, tray, ui, updater, vault
 
 logger = security.get_logger("ag_quota.app")
 
@@ -86,6 +87,7 @@ class QuotaMonitorApp:
             export_path = constants.quotas_export_file()
         else:
             self.store = store.AccountStore()
+            self.store.set_active_local(local_detect.detect_local_active_accounts(force=True))
             initial_settings = self.store.get_settings()
             export_path = self.store.export_path
             self._latest_payload = self.store.export_quotas()
@@ -119,8 +121,12 @@ class QuotaMonitorApp:
             on_add_account=self.handle_add_account,
             on_cancel_oauth=self.handle_cancel_oauth,
             on_import_local=self.handle_import_local,
+            on_import_codex=self.handle_import_codex,
             on_remove_account=self.handle_remove_account,
             on_set_label=self.handle_set_label,
+            on_set_account_meta=self.handle_set_account_meta,
+            on_export_vault=self.handle_export_vault,
+            on_import_vault=self.handle_import_vault,
             on_settings_change=self.handle_settings_change,
             on_open_quotas_json=self.handle_open_quotas_json,
             on_open_popup=lambda: self.handle_toggle_popup(self.tray.get_anchor() if self.tray else None),
@@ -294,6 +300,96 @@ class QuotaMonitorApp:
 
         threading.Thread(target=_worker, name="ag-quota-import", daemon=True).start()
 
+    def handle_import_codex(self) -> None:
+        if self.demo_20 or not self.store:
+            return
+        self.main_window.present_page("accounts")
+        self.main_window.show_banner("info", "Lendo sessao local do ChatGPT / Codex (~/.codex/auth.json)...")
+
+        def _worker() -> None:
+            try:
+                tok, quota = codex.import_local_codex_account()
+                assert self.store is not None
+                self.store.upsert_account(
+                    email=tok["email"],
+                    access_token=tok["access_token"],
+                    refresh_token=tok.get("refresh_token") or "",
+                    expires_at=tok.get("expires_at"),
+                    account_id=tok.get("account_id"),
+                    provider="codex",
+                    source="codex_local",
+                )
+                self.store.record_quota_result(tok["email"], quota)
+                self.store.set_active_local(local_detect.detect_local_active_accounts(force=True))
+                payload = self.store.export_quotas()
+                GLib.idle_add(self._on_vault_or_codex_done, f"Conta Codex {tok['email']} importada!", payload)
+            except codex.CodexError as exc:
+                GLib.idle_add(self._on_oauth_error, str(exc))
+            except Exception as exc:
+                GLib.idle_add(self._on_oauth_error, security.redact_secrets(str(exc)))
+
+        threading.Thread(target=_worker, name="ag-quota-codex", daemon=True).start()
+
+    def _on_vault_or_codex_done(self, msg: str, payload: Dict[str, Any]) -> bool:
+        self._latest_payload = payload
+        self.popup.update_payload(payload)
+        self.main_window.update_payload(payload)
+        self._update_tray(busy=False)
+        self.main_window.show_banner("ok", msg, auto_hide_sec=6)
+        return False
+
+    def handle_set_account_meta(self, email: str, meta: Dict[str, Any]) -> None:
+        if not self.store:
+            return
+        self.store.set_account_meta(
+            email,
+            label=meta.get("label"),
+            is_trial=meta.get("is_trial"),
+            trial_ends_at=meta.get("trial_ends_at"),
+            family_role=meta.get("family_role"),
+            family_group=meta.get("family_group"),
+        )
+        payload = self.store.build_public_export()
+        self._latest_payload = payload
+        self.popup.update_payload(payload)
+        self.main_window.update_payload(payload)
+        self.main_window.show_banner("ok", f"Dados de {email} salvos.", auto_hide_sec=4)
+
+    def handle_export_vault(self, out_path: str, password: str) -> None:
+        if self.demo_20 or not self.store:
+            return
+        try:
+            records = self.store.list_account_records()
+            count = vault.export_vault_file(
+                Path(out_path),
+                records,
+                password,
+                settings_meta={"sort_by": self.store.get_settings().get("sort_by")},
+            )
+            self.main_window.show_banner("ok", f"Cofre E2EE salvo com {count} conta(s) (chmod 600).", auto_hide_sec=6)
+        except vault.VaultError as exc:
+            self.main_window.show_banner("error", str(exc), auto_hide_sec=8)
+        except Exception as exc:
+            self.main_window.show_banner("error", security.redact_secrets(str(exc)), auto_hide_sec=8)
+
+    def handle_import_vault(self, in_path: str, password: str) -> None:
+        if self.demo_20 or not self.store:
+            return
+        try:
+            inner = vault.import_vault_file(Path(in_path), password)
+            count = self.store.import_vault_records(inner["accounts"])
+            payload = self.store.export_quotas()
+            self._latest_payload = payload
+            self.popup.update_payload(payload)
+            self.main_window.update_payload(payload)
+            self.main_window.show_banner("ok", f"Cofre importado: {count} conta(s) mesclada(s). Atualizando...", auto_hide_sec=6)
+            if self.collector:
+                self.collector.trigger_refresh()
+        except vault.VaultError as exc:
+            self.main_window.show_banner("error", str(exc), auto_hide_sec=8)
+        except Exception as exc:
+            self.main_window.show_banner("error", security.redact_secrets(str(exc)), auto_hide_sec=8)
+
     def handle_remove_account(self, email: str) -> None:
         if not self.store:
             return
@@ -399,6 +495,8 @@ class QuotaMonitorApp:
                 self.handle_add_account(None)
             elif cmd == "import-local":
                 self.handle_import_local()
+            elif cmd == "import-codex":
+                self.handle_import_codex()
             elif cmd == "quit":
                 self.handle_quit()
             return False
@@ -444,6 +542,9 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser.add_argument("--refresh", action="store_true", help="Forca atualizacao das cotas agora.")
     parser.add_argument("--add-account", action="store_true", help="Inicia login Google de nova conta.")
     parser.add_argument("--import-local", action="store_true", help="Importa sessao local do Antigravity (read-only).")
+    parser.add_argument("--import-codex", action="store_true", help="Importa sessao local do ChatGPT / Codex (~/.codex/auth.json).")
+    parser.add_argument("--export-vault", metavar="ARQUIVO", help="Exporta contas em cofre E2EE (.agvault) pedindo senha no terminal.")
+    parser.add_argument("--import-vault", metavar="ARQUIVO", help="Importa contas de cofre E2EE (.agvault) pedindo senha no terminal.")
     parser.add_argument("--check-update", action="store_true", help="Verifica releases OTA no GitHub e imprime resultado.")
     parser.add_argument("--once", action="store_true", help="Executa coleta unica em CLI, atualiza quotas.json e sai.")
     parser.add_argument("--print-json", action="store_true", help="Com --once, imprime o JSON sanitizado.")
@@ -468,12 +569,40 @@ def main(argv: Optional[list[str]] = None) -> int:
         )
         return 0
 
+    if args.export_vault:
+        import getpass
+        from pathlib import Path
+
+        st = store.AccountStore()
+        pwd = getpass.getpass("Senha mestra do novo cofre .agvault: ")
+        pwd2 = getpass.getpass("Confirme a senha mestra: ")
+        if pwd != pwd2:
+            print("Erro: as senhas nao conferem.", file=sys.stderr)
+            return 2
+        n = vault.export_vault_file(Path(args.export_vault), st.list_account_records(), pwd)
+        print(f"Cofre E2EE salvo em {args.export_vault} ({n} conta(s), chmod 600).")
+        return 0
+
+    if args.import_vault:
+        import getpass
+        from pathlib import Path
+
+        st = store.AccountStore()
+        pwd = getpass.getpass("Senha mestra do cofre .agvault: ")
+        inner = vault.import_vault_file(Path(args.import_vault), pwd)
+        n = st.import_vault_records(inner["accounts"])
+        st.export_quotas()
+        print(f"Cofre importado com sucesso: {n} conta(s) mesclada(s).")
+        return 0
+
     if not args.demo_20 and not args.once:
         if args.refresh and security.send_ipc_command("refresh"):
             return 0
         if args.add_account and security.send_ipc_command("add-account"):
             return 0
         if args.import_local and security.send_ipc_command("import-local"):
+            return 0
+        if args.import_codex and security.send_ipc_command("import-codex"):
             return 0
         if args.settings and security.send_ipc_command("settings"):
             return 0
@@ -494,6 +623,19 @@ def main(argv: Optional[list[str]] = None) -> int:
                 source="local_keyring",
                 oauth_client_id=tok.get("oauth_client_id"),
             )
+        if args.import_codex:
+            tok, quota = codex.import_local_codex_account()
+            st.upsert_account(
+                email=tok["email"],
+                access_token=tok["access_token"],
+                refresh_token=tok.get("refresh_token") or "",
+                expires_at=tok.get("expires_at"),
+                account_id=tok.get("account_id"),
+                provider="codex",
+                source="codex_local",
+            )
+            st.record_quota_result(tok["email"], quota)
+        st.set_active_local(local_detect.detect_local_active_accounts(force=True))
         col = collector.QuotaCollector(st)
         payload = col.collect_all(force=True)
         if args.print_json:
@@ -511,6 +653,8 @@ def main(argv: Optional[list[str]] = None) -> int:
         GLib.idle_add(app.handle_add_account, None)
     elif args.import_local and not args.demo_20:
         GLib.idle_add(app.handle_import_local)
+    elif args.import_codex and not args.demo_20:
+        GLib.idle_add(app.handle_import_codex)
     return app.run()
 
 

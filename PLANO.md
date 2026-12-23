@@ -93,6 +93,17 @@
 - [x] Publicar commit e tag `v1.1.0` no GitHub (`oandrematos/antigravity-quota-monitor`) para ativar canal OTA (`updater.py` + `.github/workflows/release.yml`)
 - [x] Sincronizar com `GoogleDrive:Projetos/antigravity-quota-monitor` (espelho imediato + cron `*/15`)
 
+### Fase 7: v1.2.0 Linux (Codex, Deteccao Local, Metadados Trial/Familia e Cofre E2EE `.agvault`)
+- [x] Cliente somente leitura ChatGPT / Codex (`src/ag_quota/codex.py` via `GET /backend-api/wham/usage` + `~/.codex/auth.json`)
+- [x] Deteccao local somente leitura (`src/ag_quota/local_detect.py`) marcando badge **`Ativa aqui`** (Antigravity + Codex)
+- [x] Metadados manuais por conta (`is_trial`, `trial_ends_at`, `trial_days_left`, `family_role` `owner`/`member`, `family_group`) editaveis no painel de detalhes e exportados no `quotas.json`
+- [x] Cofre E2EE `.agvault` (`src/ag_quota/vault.py`: Scrypt + AES-256-GCM, `chmod 600`) com UI e CLI (`--export-vault`, `--import-vault`)
+- [x] Testes automatizados (19/19), build/install `.deb` v1.2.0, prova real com Codex + badge `Ativa aqui` + prints, release GitHub `v1.2.0` e sync Google Drive
+
+### Fase 8 (Proxima): Sync Cloudflare Worker + KV/D1 & Apps Flutter (Windows + Android)
+- [ ] Cloudflare Worker + KV/D1 (subdominio proprio, tokens separados read/write + `vault.enc` E2EE)
+- [ ] App Flutter compartilhando UI, 6 estilos de grafico e 16 temas para Windows (tray) e Android (app + widget)
+
 ---
 
 ## 3. Formato do `quotas.json` (Contrato Inicial para a Luna)

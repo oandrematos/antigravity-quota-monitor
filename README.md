@@ -34,7 +34,7 @@ Desenvolvido para **Zorin OS 18.2 (GNOME / X11 & Wayland)**, com:
 ./packaging/build-deb.sh
 
 # Instalar
-sudo dpkg -i dist/antigravity-quota-monitor_1.1.0_all.deb
+sudo dpkg -i dist/antigravity-quota-monitor_1.2.0_all.deb
 ```
 
 Dependências de runtime (já presentes no Zorin OS 18.2): `python3`, `python3-gi`, `python3-cairo`, `gir1.2-gtk-3.0`, `gir1.2-ayatanaappindicator3-0.1`, `libsecret-tools`.
@@ -50,6 +50,9 @@ antigravity-quota-monitor --popup        # Abre/fecha o popup compacto do tray
 antigravity-quota-monitor --window       # Abre a janela normal redimensionavel
 antigravity-quota-monitor --settings     # Abre direto na aba Configuracoes
 antigravity-quota-monitor --refresh      # Forca atualizacao imediata
+antigravity-quota-monitor --import-codex # Importa cota ChatGPT / Codex (~/.codex/auth.json)
+antigravity-quota-monitor --export-vault backup.agvault # Exporta cofre E2EE (Scrypt + AES-256-GCM)
+antigravity-quota-monitor --import-vault backup.agvault # Importa cofre E2EE
 antigravity-quota-monitor --check-update # Verifica releases OTA no GitHub
 antigravity-quota-monitor --once         # Coleta unica em CLI e atualiza quotas.json
 antigravity-quota-monitor --demo-20      # Demonstracao isolada com 24 contas sinteticas

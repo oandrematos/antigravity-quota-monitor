@@ -569,6 +569,24 @@ button.ag-btn-ghost.ag-btn-icon {{
     font-weight: 700;
 }}
 
+.ag-chip-active {{
+    background-color: {hex_to_rgba_css(ring, 0.18)};
+    border: 1px solid {hex_to_rgba_css(ring, 0.55)};
+    color: {link_fg};
+}}
+
+.ag-chip-codex {{
+    background-color: {hex_to_rgba_css(ok, 0.16)};
+    border: 1px solid {hex_to_rgba_css(ok, 0.45)};
+    color: {ok_text};
+}}
+
+.ag-chip-role {{
+    background-color: {bg_control};
+    border: 1px solid {border_std};
+    color: {fg_sec};
+}}
+
 button.ag-link-btn {{
     background-color: transparent;
     border-color: transparent;

@@ -5,9 +5,9 @@ from __future__ import annotations
 import os
 import threading
 import time
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from . import constants, security
 
@@ -79,6 +79,21 @@ def parse_iso_timestamp(value: Optional[str]) -> Optional[float]:
         return None
 
 
+VALID_FAMILY_ROLES = ("unknown", "owner", "member")
+
+
+def compute_trial_days_left(trial_ends_at: Optional[str]) -> Optional[int]:
+    """Retorna quantos dias restam para o fim do teste gratis (YYYY-MM-DD), ou None."""
+    if not trial_ends_at or not isinstance(trial_ends_at, str):
+        return None
+    s = trial_ends_at.strip()[:10]
+    try:
+        target = date.fromisoformat(s)
+    except ValueError:
+        return None
+    return (target - date.today()).days
+
+
 def compute_best_score(snapshot: Optional[Dict[str, Any]]) -> float:
     """Pontuação de cota livre (0..100) usada para destacar e ordenar a melhor conta."""
     if not snapshot:
@@ -89,9 +104,10 @@ def compute_best_score(snapshot: Optional[Dict[str, Any]]) -> float:
     groups = snapshot.get("groups") or {}
     gem = groups.get("gemini") or {}
     c3p = groups.get("claude_gpt") or {}
+    codex_g = groups.get("codex") or {}
     vals_5h: List[float] = []
     vals_wk: List[float] = []
-    for grp in (gem, c3p):
+    for grp in (gem, c3p, codex_g):
         b5 = grp.get("window_5h")
         if isinstance(b5, dict) and b5.get("remaining_pct") is not None:
             vals_5h.append(float(b5["remaining_pct"]))
@@ -208,7 +224,15 @@ class AccountStore:
         self._accounts: Dict[str, Dict[str, Any]] = {}
         self._settings: Dict[str, Any] = dict(DEFAULT_SETTINGS)
         self._last_refresh_at: Optional[str] = None
+        self._active_local: Dict[str, Optional[str]] = {"antigravity": None, "codex": None}
         self.load()
+
+    def set_active_local(self, active_local: Dict[str, Optional[str]]) -> None:
+        with self._lock:
+            self._active_local = {
+                "antigravity": (active_local.get("antigravity") or "").strip().lower() or None,
+                "codex": (active_local.get("codex") or "").strip().lower() or None,
+            }
 
     def load(self) -> None:
         with self._lock:
@@ -303,16 +327,25 @@ class AccountStore:
         *,
         label: Optional[str] = None,
         project_id: Optional[str] = None,
+        account_id: Optional[str] = None,
+        provider: Optional[str] = None,
         source: str = "oauth",
         oauth_client_id: Optional[str] = None,
+        is_trial: Optional[bool] = None,
+        trial_ends_at: Optional[str] = None,
+        family_role: Optional[str] = None,
+        family_group: Optional[str] = None,
     ) -> Dict[str, Any]:
         key = email.strip().lower()
         now_iso = utc_now_iso()
         with self._lock:
             existing = self._accounts.get(key, {})
+            prov = (provider or existing.get("provider") or "google").strip().lower()
+            role = family_role if family_role in VALID_FAMILY_ROLES else existing.get("family_role", "unknown")
             entry = {
                 "email": key,
                 "label": label if label is not None else existing.get("label", ""),
+                "provider": prov,
                 "source": source,
                 "added_at": existing.get("added_at", now_iso),
                 "updated_at": now_iso,
@@ -320,9 +353,14 @@ class AccountStore:
                 "refresh_token": refresh_token or existing.get("refresh_token", ""),
                 "expires_at": expires_at,
                 "project_id": project_id if project_id is not None else existing.get("project_id"),
+                "account_id": account_id if account_id is not None else existing.get("account_id"),
                 "oauth_client_id": oauth_client_id or existing.get("oauth_client_id") or constants.DEFAULT_OAUTH_CLIENT_ID,
                 "tier": existing.get("tier"),
                 "plan_name": existing.get("plan_name"),
+                "is_trial": bool(is_trial) if is_trial is not None else bool(existing.get("is_trial", False)),
+                "trial_ends_at": (trial_ends_at.strip()[:10] or None) if trial_ends_at is not None else existing.get("trial_ends_at"),
+                "family_role": role,
+                "family_group": family_group.strip()[:40] if family_group is not None else str(existing.get("family_group") or ""),
                 "last_snapshot": existing.get("last_snapshot"),
                 "status": "pending",
                 "error_code": None,
@@ -331,6 +369,68 @@ class AccountStore:
             self._accounts[key] = entry
             self._save_accounts_locked()
             return dict(entry)
+
+    def set_account_meta(
+        self,
+        email: str,
+        *,
+        label: Optional[str] = None,
+        is_trial: Optional[bool] = None,
+        trial_ends_at: Optional[str] = None,
+        family_role: Optional[str] = None,
+        family_group: Optional[str] = None,
+    ) -> None:
+        key = email.strip().lower()
+        with self._lock:
+            entry = self._accounts.get(key)
+            if not entry:
+                return
+            if label is not None:
+                entry["label"] = label.strip()[:60]
+            if is_trial is not None:
+                entry["is_trial"] = bool(is_trial)
+            if trial_ends_at is not None:
+                cleaned = trial_ends_at.strip()[:10]
+                if not cleaned:
+                    entry["trial_ends_at"] = None
+                else:
+                    try:
+                        date.fromisoformat(cleaned)
+                        entry["trial_ends_at"] = cleaned
+                    except ValueError:
+                        entry["trial_ends_at"] = None
+            if family_role in VALID_FAMILY_ROLES:
+                entry["family_role"] = family_role
+            if family_group is not None:
+                entry["family_group"] = family_group.strip()[:40]
+            entry["updated_at"] = utc_now_iso()
+            self._save_accounts_locked()
+            self.export_quotas_locked()
+
+    def import_vault_records(self, records: List[Dict[str, Any]]) -> int:
+        """Mescla contas decifradas de um cofre .agvault no armazenamento local."""
+        count = 0
+        for rec in records:
+            if not isinstance(rec, dict) or not rec.get("email"):
+                continue
+            self.upsert_account(
+                email=str(rec["email"]),
+                access_token=str(rec.get("access_token") or ""),
+                refresh_token=str(rec.get("refresh_token") or ""),
+                expires_at=rec.get("expires_at"),
+                label=rec.get("label"),
+                project_id=rec.get("project_id"),
+                account_id=rec.get("account_id"),
+                provider=str(rec.get("provider") or "google"),
+                source=str(rec.get("source") or "vault_import"),
+                oauth_client_id=rec.get("oauth_client_id"),
+                is_trial=rec.get("is_trial"),
+                trial_ends_at=rec.get("trial_ends_at"),
+                family_role=rec.get("family_role"),
+                family_group=rec.get("family_group"),
+            )
+            count += 1
+        return count
 
     def update_tokens(
         self,
@@ -456,12 +556,31 @@ class AccountStore:
                         counts["stale"] += 1
                 counts["total"] += 1
 
+                provider = str(rec.get("provider") or "google").strip().lower()
+                email_low = rec["email"].strip().lower()
+                is_active_local = (
+                    (provider == "codex" and self._active_local.get("codex") == email_low)
+                    or (provider != "codex" and self._active_local.get("antigravity") == email_low)
+                )
+                is_trial = bool(rec.get("is_trial", False))
+                trial_ends_at = rec.get("trial_ends_at") or None
+                family_role = str(rec.get("family_role") or "unknown")
+                if family_role not in VALID_FAMILY_ROLES:
+                    family_role = "unknown"
+
                 public_item: Dict[str, Any] = {
                     "email": rec["email"],
                     "label": rec.get("label") or "",
+                    "provider": provider,
                     "auth_source": rec.get("source", "oauth"),
                     "plan_name": rec.get("plan_name") or snap.get("plan_name"),
                     "tier": rec.get("tier") or snap.get("tier"),
+                    "is_active_local": is_active_local,
+                    "is_trial": is_trial,
+                    "trial_ends_at": trial_ends_at,
+                    "trial_days_left": compute_trial_days_left(trial_ends_at) if is_trial else None,
+                    "family_role": family_role,
+                    "family_group": str(rec.get("family_group") or ""),
                     "status": raw_status,
                     "is_stale": is_stale,
                     "error_code": rec.get("error_code"),
@@ -481,6 +600,8 @@ class AccountStore:
             best_email: Optional[str] = None
             best_score = -1.0
             for item in accounts_out:
+                if item.get("provider", "google") != "google":
+                    continue
                 if item["status"] in ("ok", "network_error", "rate_limited") and item["best_score"] > best_score:
                     if item["groups"]:
                         best_score = item["best_score"]

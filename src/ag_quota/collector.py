@@ -7,7 +7,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Any, Callable, Dict, Optional
 
-from . import cloudcode, constants, oauth, security, store
+from . import cloudcode, codex, constants, local_detect, oauth, security, store
 
 logger = security.get_logger("ag_quota.collector")
 
@@ -85,9 +85,14 @@ class QuotaCollector:
 
     def _collect_one(self, rec: Dict[str, Any], *, force: bool = False) -> None:
         email = rec["email"]
+        provider = str(rec.get("provider") or "google").strip().lower()
         now = time.time()
         until = self._backoff_until.get(email, 0.0)
         if not force and now < until:
+            return
+
+        if provider == "codex":
+            self._collect_codex(rec)
             return
 
         access_token = str(rec.get("access_token") or "")
@@ -151,11 +156,40 @@ class QuotaCollector:
 
         self.store.record_quota_result(email, res)
 
+    def _collect_codex(self, rec: Dict[str, Any]) -> None:
+        email = rec["email"]
+        access_token = str(rec.get("access_token") or "")
+        account_id = rec.get("account_id")
+        res = codex.fetch_codex_quota(access_token, account_id=account_id)
+        # Se 401/403 e a conta veio de ~/.codex/auth.json, relê somente leitura caso o Codex CLI tenha renovado.
+        if res.get("status") == "needs_relogin" and rec.get("source") == "codex_local":
+            try:
+                fresh = codex.read_local_codex_auth()
+                if fresh.get("access_token") and fresh["access_token"] != access_token:
+                    access_token = fresh["access_token"]
+                    account_id = fresh.get("account_id") or account_id
+                    self.store.update_tokens(
+                        email,
+                        access_token=access_token,
+                        expires_at=fresh.get("expires_at"),
+                        refresh_token=fresh.get("refresh_token"),
+                    )
+                    res = codex.fetch_codex_quota(access_token, account_id=account_id)
+            except codex.CodexError:
+                pass
+        if res.get("status") == "rate_limited":
+            wait_sec = int(res.get("retry_after_sec") or 120)
+            self._backoff_until[email] = time.time() + wait_sec
+        elif res.get("status") == "ok":
+            self._backoff_until.pop(email, None)
+        self.store.record_quota_result(email, res)
+
     def collect_all(self, *, force: bool = False) -> Dict[str, Any]:
         if not self._collect_lock.acquire(blocking=False):
             return self.store.build_public_export()
         self._set_busy(True)
         try:
+            self.store.set_active_local(local_detect.detect_local_active_accounts())
             records = self.store.list_account_records()
             if records:
                 workers = min(constants.MAX_COLLECT_WORKERS, max(1, len(records)))
