@@ -38,7 +38,7 @@ def format_reset_text(reset_iso: Optional[str]) -> str:
         return "Sem reset"
     ts = store.parse_iso_timestamp(reset_iso)
     if ts is None:
-        return "—"
+        return "N/D"
     now = time.time()
     diff = int(ts - now)
     local_dt = datetime.fromtimestamp(ts)
@@ -64,10 +64,10 @@ def format_reset_text(reset_iso: Optional[str]) -> str:
 
 def format_short_time(iso_str: Optional[str]) -> str:
     if not iso_str:
-        return "—"
+        return "N/D"
     ts = store.parse_iso_timestamp(iso_str)
     if ts is None:
-        return "—"
+        return "N/D"
     dt = datetime.fromtimestamp(ts)
     now = datetime.now()
     if dt.date() == now.date():
@@ -115,7 +115,7 @@ class QuotaPopupWindow(Gtk.Window):
         *,
         on_refresh: Callable[[], None],
         on_refresh_one: Callable[[str], None],
-        on_add_account: Callable[[], None],
+        on_add_account: Callable[[Optional[str]], None],
         on_cancel_oauth: Callable[[], None],
         on_import_local: Callable[[], None],
         on_remove_account: Callable[[str], None],
@@ -152,7 +152,7 @@ class QuotaPopupWindow(Gtk.Window):
         self._suppress_combo_signals = False
         self._banner_state: Optional[Tuple[str, str, bool]] = None  # (kind, text, show_cancel)
 
-        self.set_title(constants.APP_NAME + (" — Demo 24 contas" if demo_mode else ""))
+        self.set_title(constants.APP_NAME + (" (Demo 24 contas)" if demo_mode else ""))
         self.set_default_size(580, 660)
         self.set_resizable(True)
         self.set_skip_taskbar_hint(False)
@@ -185,7 +185,7 @@ class QuotaPopupWindow(Gtk.Window):
         root.get_style_context().add_class("ag-root")
         self.add(root)
 
-        # --- Cabeçalho ---
+        # Cabeçalho
         header = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
         header.get_style_context().add_class("ag-header")
 
@@ -196,7 +196,7 @@ class QuotaPopupWindow(Gtk.Window):
         title_col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1)
         title_lbl = Gtk.Label(label=constants.APP_NAME, xalign=0)
         title_lbl.get_style_context().add_class("ag-title")
-        subtitle_text = "Monitor somente leitura · Skuld ⏳"
+        subtitle_text = "Monitor somente leitura (Skuld)"
         if self.demo_mode:
             subtitle_text += " · MODO DEMO (24 contas sintéticas)"
         self._subtitle_lbl = Gtk.Label(label=subtitle_text, xalign=0)
@@ -205,16 +205,18 @@ class QuotaPopupWindow(Gtk.Window):
         title_col.pack_start(self._subtitle_lbl, False, False, 0)
         top_row.pack_start(title_col, True, True, 0)
 
-        btn_hide = Gtk.Button(label="—")
+        btn_hide = Gtk.Button(label="−")
         btn_hide.get_style_context().add_class("ag-btn")
         btn_hide.get_style_context().add_class("ag-btn-ghost")
         btn_hide.set_tooltip_text("Recolher para a bandeja")
+        btn_hide.get_accessible().set_name("Recolher para a bandeja")
         btn_hide.connect("clicked", lambda _b: self.hide())
         top_row.pack_end(btn_hide, False, False, 0)
 
         self._refresh_btn = Gtk.Button(label="↻ Atualizar")
         self._refresh_btn.get_style_context().add_class("ag-btn")
         self._refresh_btn.set_tooltip_text("Atualizar cotas agora (somente leitura)")
+        self._refresh_btn.get_accessible().set_name("Atualizar cotas agora")
         self._refresh_btn.connect("clicked", lambda _b: self.on_refresh())
         top_row.pack_end(self._refresh_btn, False, False, 0)
 
@@ -230,7 +232,7 @@ class QuotaPopupWindow(Gtk.Window):
 
         root.pack_start(header, False, False, 0)
 
-        # --- Banner de status / login OAuth ---
+        # Banner de status e login OAuth
         self._banner_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         self._banner_box.get_style_context().add_class("ag-banner")
         self._banner_lbl = Gtk.Label(label="", xalign=0)
@@ -246,7 +248,7 @@ class QuotaPopupWindow(Gtk.Window):
         self._banner_box.hide()
         root.pack_start(self._banner_box, False, False, 0)
 
-        # --- Barra de ações (Adicionar / Importar / Intervalo) ---
+        # Barra de ações
         action_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
         action_row.get_style_context().add_class("ag-toolbar")
 
@@ -254,7 +256,7 @@ class QuotaPopupWindow(Gtk.Window):
         self._add_btn.get_style_context().add_class("ag-btn")
         self._add_btn.get_style_context().add_class("ag-btn-primary")
         self._add_btn.set_tooltip_text("Abrir login Google no navegador (OAuth local)")
-        self._add_btn.connect("clicked", lambda _b: self.on_add_account())
+        self._add_btn.connect("clicked", lambda _b: self.on_add_account(None))
         action_row.pack_start(self._add_btn, False, False, 0)
 
         self._import_btn = Gtk.Button(label="Importar local")
@@ -283,7 +285,7 @@ class QuotaPopupWindow(Gtk.Window):
 
         root.pack_start(action_row, False, False, 0)
 
-        # --- Busca e ordenação (essencial para 20+ contas) ---
+        # Busca e ordenação
         filter_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
         filter_row.set_margin_bottom(8)
 
@@ -306,7 +308,7 @@ class QuotaPopupWindow(Gtk.Window):
 
         root.pack_start(filter_row, False, False, 0)
 
-        # --- Lista rolável com todas as contas ---
+        # Lista rolável com todas as contas
         self._scroll = Gtk.ScrolledWindow()
         self._scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
         self._scroll.set_propagate_natural_height(False)
@@ -317,7 +319,7 @@ class QuotaPopupWindow(Gtk.Window):
         self._scroll.add(self._list_box)
         root.pack_start(self._scroll, True, True, 0)
 
-        # --- Rodapé ---
+        # Rodapé
         footer = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         footer.get_style_context().add_class("ag-footer")
 
@@ -387,8 +389,17 @@ class QuotaPopupWindow(Gtk.Window):
         self.on_settings_change({"autostart": enabled})
 
     def _on_countdown_tick(self) -> bool:
-        if self.get_visible() and self._payload:
-            self._render_payload()
+        if not self.get_visible() or not self._payload:
+            return True
+        # Evita destruir widgets durante edição de apelido ou confirmação de remoção.
+        if self._editing_label or self._confirm_delete:
+            self._update_timing_label()
+            return True
+        focused = self.get_focus()
+        if isinstance(focused, Gtk.Entry) and focused is not self._search_entry:
+            self._update_timing_label()
+            return True
+        self._render_payload()
         return True
 
     def set_busy(self, busy: bool, next_refresh_ts: float = 0.0) -> None:
@@ -515,14 +526,14 @@ class QuotaPopupWindow(Gtk.Window):
         head.pack_start(lbl, True, True, 0)
 
         pct: Optional[float] = None
-        reset_txt = "—"
+        reset_txt = "N/D"
         if isinstance(win_data, dict):
             raw_pct = win_data.get("remaining_pct")
             if raw_pct is not None:
                 pct = float(raw_pct)
             reset_txt = format_reset_text(win_data.get("reset_time"))
 
-        val_lbl = Gtk.Label(label=f"{pct:.0f}%" if pct is not None else "—", xalign=1)
+        val_lbl = Gtk.Label(label=f"{pct:.0f}%" if pct is not None else "N/D", xalign=1)
         val_lbl.get_style_context().add_class("ag-bar-value")
         head.pack_end(val_lbl, False, False, 0)
         box.pack_start(head, False, False, 0)
@@ -565,7 +576,7 @@ class QuotaPopupWindow(Gtk.Window):
         top.pack_start(name_col, True, True, 0)
 
         if is_best:
-            top.pack_start(self._make_chip("★ Melhor", "ag-chip-best"), False, False, 0)
+            top.pack_start(self._make_chip("Melhor livre", "ag-chip-best"), False, False, 0)
         if acc.get("plan_name"):
             top.pack_start(self._make_chip(str(acc["plan_name"]), "ag-chip-plan"), False, False, 0)
         badge_txt, badge_cls = _status_badge(acc)
@@ -576,6 +587,9 @@ class QuotaPopupWindow(Gtk.Window):
         exp_btn.get_style_context().add_class("ag-btn")
         exp_btn.get_style_context().add_class("ag-btn-ghost")
         exp_btn.set_tooltip_text("Ver detalhes, modelos e ações da conta")
+        exp_btn.get_accessible().set_name(
+            f"Recolher detalhes de {email}" if is_expanded else f"Expandir detalhes de {email}"
+        )
         exp_btn.connect("clicked", lambda _b, em=email: self._toggle_expand(em))
         top.pack_end(exp_btn, False, False, 0)
         card.pack_start(top, False, False, 0)
@@ -610,7 +624,7 @@ class QuotaPopupWindow(Gtk.Window):
 
             card.pack_start(grid, False, False, 0)
 
-        # Aviso de erro/stale por conta (sem derrubar as demais!)
+        # Aviso de erro ou cache por conta sem afetar as demais
         if err_msg:
             note_parts = [str(err_msg)]
             if acc.get("is_stale") and acc.get("last_fetched_at"):
@@ -626,7 +640,7 @@ class QuotaPopupWindow(Gtk.Window):
             relog_btn.get_style_context().add_class("ag-btn")
             relog_btn.get_style_context().add_class("ag-btn-primary")
             relog_btn.get_style_context().add_class("ag-btn-small")
-            relog_btn.connect("clicked", lambda _b: self.on_add_account())
+            relog_btn.connect("clicked", lambda _b, em=email: self.on_add_account(em))
             rel_row.pack_start(relog_btn, False, False, 0)
             card.pack_start(rel_row, False, False, 0)
 
@@ -637,7 +651,7 @@ class QuotaPopupWindow(Gtk.Window):
 
             meta_line = Gtk.Label(
                 label=(
-                    f"Fonte: {acc.get('data_source') or '—'}  ·  "
+                    f"Fonte: {acc.get('data_source') or 'N/D'}  ·  "
                     f"Leitura: {format_short_time(acc.get('last_fetched_at'))}  ·  "
                     f"Auth: {acc.get('auth_source') or 'oauth'}"
                 ),
@@ -657,7 +671,7 @@ class QuotaPopupWindow(Gtk.Window):
                     ml.get_style_context().add_class("ag-model-row")
                     ml.set_ellipsize(Pango.EllipsizeMode.END)
                     mp = m.get("remaining_pct")
-                    mr = Gtk.Label(label=f"{mp:.0f}%" if mp is not None else "—", xalign=1)
+                    mr = Gtk.Label(label=f"{mp:.0f}%" if mp is not None else "N/D", xalign=1)
                     mr.get_style_context().add_class("ag-bar-value")
                     mrow.pack_start(ml, True, True, 0)
                     mrow.pack_end(mr, False, False, 0)
@@ -705,7 +719,7 @@ class QuotaPopupWindow(Gtk.Window):
                 b_rel = Gtk.Button(label="Relogar")
                 b_rel.get_style_context().add_class("ag-btn")
                 b_rel.get_style_context().add_class("ag-btn-small")
-                b_rel.connect("clicked", lambda _b: self.on_add_account())
+                b_rel.connect("clicked", lambda _b, em=email: self.on_add_account(em))
                 btn_row.pack_start(b_rel, False, False, 0)
 
                 if self._confirm_delete == email:

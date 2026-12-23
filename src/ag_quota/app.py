@@ -27,9 +27,9 @@ def _summarize_for_tray(payload: Dict[str, Any], busy: bool) -> Tuple[str, Optio
     best_email = payload.get("best_account")
 
     if busy:
-        return ("sync", 0.72, f"{constants.APP_NAME} — atualizando {total} conta(s)...")
+        return ("sync", 0.72, f"{constants.APP_NAME}: atualizando {total} conta(s)...")
     if total == 0:
-        return ("empty", 0.35, f"{constants.APP_NAME} — clique para adicionar contas")
+        return ("empty", 0.35, f"{constants.APP_NAME}: clique para adicionar contas")
 
     best_score: Optional[float] = None
     if best_email:
@@ -49,7 +49,7 @@ def _summarize_for_tray(payload: Dict[str, Any], busy: bool) -> Tuple[str, Optio
     else:
         state = "ok"
 
-    pct_txt = f"{best_score * 100:.0f}%" if best_score is not None else "—"
+    pct_txt = f"{best_score * 100:.0f}%" if best_score is not None else "N/D"
     tip_lines = [
         f"{constants.APP_NAME} ({total} conta{'s' if total != 1 else ''})",
         f"OK: {ok_cnt}  |  Relogar: {relogin}",
@@ -149,12 +149,12 @@ class QuotaMonitorApp:
         if self.collector:
             self.collector.refresh_single_async(email)
 
-    def handle_add_account(self) -> None:
+    def handle_add_account(self, login_hint: Optional[str] = None) -> None:
         if self.demo_20 or not self.store:
             return
         if not self.window.get_visible():
             self.window.show_all()
-            self.window.position_near(self.tray.get_anchor())
+            self.window.position_near(self.tray.get_anchor() if self.tray else None)
             self.window.present()
         if self._oauth_running:
             self.window.show_banner("info", "Já existe um login Google em andamento no navegador.", show_cancel=True)
@@ -163,7 +163,12 @@ class QuotaMonitorApp:
         self._oauth_running = True
         cancel_ev = threading.Event()
         self._oauth_cancel = cancel_ev
-        self.window.show_banner("info", "Abrindo login Google no navegador… conclua a autorização na aba aberta.", show_cancel=True)
+        hint_msg = f" Selecione a conta {login_hint}." if login_hint else ""
+        self.window.show_banner(
+            "info",
+            f"Abrindo login Google no navegador.{hint_msg} Conclua a autorização na aba aberta.",
+            show_cancel=True,
+        )
 
         def _worker() -> None:
             try:
@@ -171,6 +176,7 @@ class QuotaMonitorApp:
                     cancel_event=cancel_ev,
                     on_status=lambda msg: GLib.idle_add(self._show_oauth_status, msg),
                     open_browser=True,
+                    login_hint=login_hint,
                 )
                 assert self.store is not None
                 self.store.upsert_account(
@@ -220,9 +226,9 @@ class QuotaMonitorApp:
             return
         if not self.window.get_visible():
             self.window.show_all()
-            self.window.position_near(self.tray.get_anchor())
+            self.window.position_near(self.tray.get_anchor() if self.tray else None)
             self.window.present()
-        self.window.show_banner("info", "Lendo sessão local do Antigravity (somente leitura)…")
+        self.window.show_banner("info", "Lendo sessão local do Antigravity (somente leitura)...")
 
         def _worker() -> None:
             try:
@@ -289,10 +295,10 @@ class QuotaMonitorApp:
             if cmd == "show":
                 if not self.window.get_visible():
                     self.window.show_all()
-                    self.window.position_near(self.tray.get_anchor())
+                    self.window.position_near(self.tray.get_anchor() if self.tray else None)
                 self.window.present()
             elif cmd == "toggle":
-                self.handle_toggle_popup(self.tray.get_anchor())
+                self.handle_toggle_popup(self.tray.get_anchor() if self.tray else None)
             elif cmd == "refresh":
                 self.handle_refresh()
             elif cmd == "add-account":
@@ -308,7 +314,7 @@ class QuotaMonitorApp:
     def run(self) -> int:
         if not self.demo_20:
             if not self._lock.acquire():
-                logger.info("Instância já ativa — enviando comando IPC 'show'.")
+                logger.info("Instância já ativa; enviando comando IPC 'show'.")
                 security.send_ipc_command("show")
                 return 0
             self._lock.start_ipc(self._on_ipc_command)

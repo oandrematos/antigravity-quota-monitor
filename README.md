@@ -58,7 +58,7 @@ antigravity-quota-monitor --demo-20    # Abre demonstração isolada com 24 cont
 2. Clique em **`+ Adicionar conta`**.
 3. O navegador padrão abrirá a tela oficial do Google. Escolha a conta desejada e clique em **Permitir**.
 4. Ao aparecer **"Conta conectada!"** no navegador, feche a aba. O popup confirmará e buscará a cota imediatamente.
-5. Repita para cada conta (opcional: clique na setinha `▾` de uma conta e em **`Apelido`** para dar um rótulo fácil, ex.: `"Conta 03 — Ultra"`).
+5. Repita para cada conta (opcional: clique na setinha `▾` de uma conta e em **`Apelido`** para dar um rótulo fácil, ex.: `"Conta 03: Ultra"`).
 6. Para também acompanhar a conta já logada no app Antigravity desta máquina, clique em **`Importar local`**.
 
 ---

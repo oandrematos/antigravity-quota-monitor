@@ -116,7 +116,7 @@ def _probe_client_secret_for_cid(client_id: str, candidates: List[str]) -> Optio
                 err_code = str(json.loads(raw).get("error", ""))
             except json.JSONDecodeError:
                 err_code = ""
-            # invalid_grant / unauthorized_client indicam que o par client_id+secret é válido no Google!
+            # invalid_grant / unauthorized_client indicam que o par client_id e secret foi aceito.
             if err_code in ("invalid_grant", "unauthorized_client"):
                 return sec
         except OSError:
@@ -201,7 +201,7 @@ def _post_token(form: Dict[str, str]) -> Dict[str, Any]:
         retryable = exc.code >= 500 or exc.code == 429
         if err_code in ("invalid_grant", "unauthorized_client", "invalid_token"):
             raise OAuthError(
-                "Sessão expirada ou revogada — faça login novamente nesta conta.",
+                "Sessão expirada ou revogada: faça login novamente nesta conta.",
                 code=err_code,
                 retryable=False,
             ) from exc
@@ -243,7 +243,7 @@ def refresh_access_token(
     """Renova access_token usando refresh_token local, com backoff em falhas transitórias."""
     if not refresh_token:
         raise OAuthError(
-            "Conta sem refresh_token — faça login novamente.",
+            "Conta sem refresh_token: faça login novamente.",
             code="missing_refresh_token",
             retryable=False,
         )
@@ -280,6 +280,7 @@ def exchange_code_for_tokens(
     redirect_uri: str,
     code_verifier: str,
     client_id: Optional[str] = None,
+    login_hint: Optional[str] = None,
 ) -> Dict[str, Any]:
     cid, csec = resolve_oauth_client(client_id)
     data = _post_token(
@@ -340,6 +341,7 @@ def start_oauth_flow(
     open_browser: bool = True,
     timeout_sec: int = constants.OAUTH_TIMEOUT_SEC,
     client_id: Optional[str] = None,
+    login_hint: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Executa fluxo OAuth 2.0 completo em servidor loopback 127.0.0.1."""
     cid, _ = resolve_oauth_client(client_id)
@@ -350,7 +352,7 @@ def start_oauth_flow(
 
     class CallbackHandler(BaseHTTPRequestHandler):
         def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
-            # Nunca registrar query strings contendo code/state em stdout/stderr!
+            # Nunca registrar query strings contendo code ou state.
             return
 
         def do_GET(self) -> None:  # noqa: N802
@@ -428,19 +430,20 @@ def start_oauth_flow(
     port = server.server_address[1]
     redirect_uri = f"http://127.0.0.1:{port}/callback"
 
-    auth_params = urllib.parse.urlencode(
-        {
-            "client_id": cid,
-            "redirect_uri": redirect_uri,
-            "response_type": "code",
-            "scope": " ".join(constants.OAUTH_SCOPES),
-            "access_type": "offline",
-            "prompt": "consent select_account",
-            "state": state,
-            "code_challenge": challenge,
-            "code_challenge_method": "S256",
-        }
-    )
+    auth_params_dict = {
+        "client_id": cid,
+        "redirect_uri": redirect_uri,
+        "response_type": "code",
+        "scope": " ".join(constants.OAUTH_SCOPES),
+        "access_type": "offline",
+        "prompt": "consent select_account",
+        "state": state,
+        "code_challenge": challenge,
+        "code_challenge_method": "S256",
+    }
+    if login_hint:
+        auth_params_dict["login_hint"] = login_hint
+    auth_params = urllib.parse.urlencode(auth_params_dict)
     auth_url = f"{constants.OAUTH_AUTH_URL}?{auth_params}"
 
     if on_status:
@@ -506,7 +509,7 @@ def import_local_keyring_account() -> Dict[str, Any]:
     if not access_token and not refresh_token:
         raise OAuthError("Sessão local sem credenciais válidas.", code="invalid_local_session")
 
-    # Tenta descobrir qual client_id/secret local emitiu o refresh_token sem modificar o keyring!
+    # Descobre qual par local emitiu o refresh_token sem modificar o keyring.
     matched_cid: Optional[str] = None
     refreshed: Optional[Dict[str, Any]] = None
     if refresh_token:

@@ -297,7 +297,7 @@ def _post_json(
         low = msg.lower()
         if exc.code == 401:
             raise CloudCodeError(
-                "Sessão expirada — faça login novamente nesta conta.",
+                "Sessão expirada: faça login novamente nesta conta.",
                 status_kind="needs_relogin",
                 code="unauthenticated",
                 http_status=401,
@@ -311,14 +311,14 @@ def _post_json(
                     http_status=403,
                 ) from exc
             raise CloudCodeError(
-                "Acesso negado — verifique a conta ou refaça o login.",
+                "Acesso negado: verifique a conta ou refaça o login.",
                 status_kind="needs_relogin",
                 code="forbidden",
                 http_status=403,
             ) from exc
         if exc.code == 429:
             raise CloudCodeError(
-                "Limite temporário de requisições (429) — aguardando próxima coleta.",
+                "Limite temporário de requisições (429): aguardando próxima coleta.",
                 status_kind="rate_limited",
                 code="rate_limited",
                 http_status=429,
@@ -386,7 +386,7 @@ def fetch_account_quota(
     plan_name: Optional[str] = None
     endpoint_used: Optional[str] = None
 
-    # 1. loadCodeAssist (somente leitura) para plano/tier e projectId.
+    # Consulta loadCodeAssist para plano, tier e projectId.
     try:
         lca, endpoint_used = _call_with_host_fallback(
             constants.PATH_LOAD_CODE_ASSIST,
@@ -408,7 +408,7 @@ def fetch_account_quota(
             }
         # Segue para tentar summary mesmo se loadCodeAssist retornar 403/429.
 
-    # 2. retrieveUserQuotaSummary (fonte autoritativa das janelas 5h e semanal).
+    # retrieveUserQuotaSummary traz as janelas 5h e semanal.
     summary_groups: Optional[Dict[str, Dict[str, Any]]] = None
     summary_err: Optional[CloudCodeError] = None
     summary_payload: Dict[str, Any] = {}
@@ -439,7 +439,7 @@ def fetch_account_quota(
                 "retry_after_sec": exc.retry_after_sec,
             }
 
-    # 3. fetchAvailableModels (detalhe por modelo e fallback quando summary dá 403/404/erro).
+    # fetchAvailableModels serve como detalhe por modelo e fallback.
     models_out: List[Dict[str, Any]] = []
     fallback_groups: Dict[str, Dict[str, Any]] = {}
     models_err: Optional[CloudCodeError] = None
@@ -458,7 +458,7 @@ def fetch_account_quota(
 
     now_iso = _utc_now_iso()
 
-    # Decisão final: summary válido (com grupos) é autoritativo!
+    # Summary válido com grupos tem precedência.
     if summary_groups is not None:
         if not summary_groups:
             return {
@@ -492,7 +492,7 @@ def fetch_account_quota(
     if fallback_groups:
         warn_msg = None
         if summary_err and summary_err.code == "forbidden_license":
-            warn_msg = "Resumo 5h/semanal indisponível para este tipo de sessão — exibindo cotas por modelo."
+            warn_msg = "Resumo 5h/semanal indisponível para este tipo de sessão (exibindo cotas por modelo)."
         return {
             "status": "ok",
             "error_code": "summary_unavailable" if summary_err else None,

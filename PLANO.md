@@ -1,6 +1,6 @@
-# PLANO — Antigravity Quota Monitor (Skuld ⏳)
+# PLANO: Antigravity Quota Monitor (Skuld)
 
-**Responsável:** Skuld ⏳ (`Monitor de Cotas Antigravity (Skuld)`) — 52ª Agente Oficial da Frota Nexus  
+**Responsável:** Skuld (`Monitor de Cotas Antigravity (Skuld)`), 52ª Agente Oficial da Frota Nexus  
 **Diretor:** André Lucas 👑 (aprovação expressa concedida em 2026-12-23 para construir, instalar no `andre-pcz` e provar funcionando sem pausas de confirmação)  
 **Diretório do projeto:** `/media/andre/Projects/Projetos/antigravity-quota-monitor`  
 **Escopo estrito:** Monitoramento **100% somente leitura** via API Cloud Code (`retrieveUserQuotaSummary`, `fetchAvailableModels`, `loadCodeAssist`). **Proibido** gerar conteúdo, acionar wakeups/triggers ou expor tokens/segredos em código, commits, logs ou prints.
@@ -43,13 +43,13 @@
 
 ## 2. Fases e Checklist Completa
 
-### Fase 0 — Bootstrap & Governança
+### Fase 0: Bootstrap e Governança
 - [x] Consultar `AGENDA_FROTA.md` e averbar Conversation ID junto à Vár ⚖️ (`skuld.json`, `FICHA_SKULD.md`, `AGENDA_FROTA.md`, `agenda.json`)
 - [x] Diagnosticar ambiente `andre-pcz` (Zorin OS 18.2, X11, `zorin-appindicator`, GTK3/4, `secret-tool`, Antigravity 2.42.0, `agy` 1.6.2)
 - [x] Consultar documentação pública do protocolo (`dsh-agy`, `openquotacycle`, `antigravity-usage`) e comportamento real de `zorin-appindicator`
 - [x] Criar diretório `/media/andre/Projects/Projetos/antigravity-quota-monitor` e gravar `PLANO.md`
 
-### Fase 1 — Núcleo de Protocolo, Segurança e Armazenamento
+### Fase 1: Núcleo de Protocolo, Segurança e Armazenamento
 - [x] Validar em memória (sem expor segredos) a extração OAuth do binário oficial `/opt/Antigravity/resources/bin/language_server` e o schema real de `retrieveUserQuotaSummary`, `loadCodeAssist` e `fetchAvailableModels`
 - [x] Criar `src/ag_quota/constants.py` e `src/ag_quota/security.py` (XDG paths, `chmod 600`/`700`, escrita atômica, sanitização de logs, single-instance IPC)
 - [x] Criar `src/ag_quota/oauth.py` (PKCE S256, loopback local `127.0.0.1`, refresh automático com backoff, importação somente leitura do keyring local)
@@ -57,24 +57,24 @@
 - [x] Criar `src/ag_quota/store.py` (persistência de 20+ contas sem limite prático, cache stale, settings e exportador atômico `quotas.json` v1 sem tokens)
 - [x] Criar `src/ag_quota/collector.py` (coleta paralela em background, agendamento 1–5 min, backoff 429, gatilho manual)
 
-### Fase 2 — Identidade Visual, Tray e Popup GTK 3
+### Fase 2: Identidade Visual, Tray e Popup GTK 3
 - [x] Criar ícone vetorial próprio `assets/antigravity-quota-monitor.svg` + PNGs (16–256px) e ícones dinâmicos de status do tray (verde/âmbar/vermelho/sync)
 - [x] Criar `src/ag_quota/tray.py` (primário `Gtk.StatusIcon` em X11 para clique único abrir popup + fallback `AyatanaAppIndicator3` para Wayland)
 - [x] Criar `src/ag_quota/ui.py` e `src/ag_quota/style.css` (popup dark glass, resumo, busca, ordenação, destaque da melhor conta, barras 5h/semanal/reset, expansão de modelos, fluxo visual de login/import/relogin/remover, toggle autostart)
 - [x] Criar `src/ag_quota/app.py` (CLI `--show`, `--refresh`, `--add-account`, `--import-local`, `--once`, `--demo-20`, `--minimized`, IPC de instância única)
 
-### Fase 3 — Testes Automatizados e Documentação
+### Fase 3: Testes Automatizados e Documentação
 - [x] Criar suíte `tests/` (`unittest`) cobrindo parser summary/fallback/argon, classificação de erros por conta, ordenação, `chmod 600`, exportação `quotas.json` com 25 contas simuladas, sanitização de logs e fluxo OAuth com servidor loopback simulado
 - [x] Executar todos os testes e confirmar 100% de aprovação (11/11 OK em 0,173s)
 - [x] Escrever `README.md` completo (instalação, uso, passo a passo para o Diretor logar 20+ contas, segurança e especificação oficial de `quotas.json` para a Luna)
 - [x] Inicializar repositório git limpo com `.gitignore` estrito (auditar que nenhum token/segredo existe em arquivo algum)
 
-### Fase 4 — Empacotamento e Instalação Limpa no `andre-pcz`
+### Fase 4: Empacotamento e Instalação Limpa no `andre-pcz`
 - [x] Criar `packaging/build-deb.sh`, `.desktop`, autostart e gerar `dist/antigravity-quota-monitor_1.0.0_all.deb` (77 KB)
 - [x] Instalar no `andre-pcz` de forma limpa via `sudo dpkg -i` e configurar autostart global (`/etc/xdg/autostart/antigravity-quota-monitor.desktop`) com override XDG pelo app
 - [x] Verificar comando `antigravity-quota-monitor`, atalho no menu de apps e autostart ativo
 
-### Fase 5 — Prova Ponta a Ponta na Tela Real + Prints
+### Fase 5: Prova Ponta a Ponta na Tela Real + Prints
 - [x] Importar somente leitura a conta local real do Antigravity e validar leitura REAL da API `daily-cloudcode-pa.googleapis.com` + geração de `~/.local/share/antigravity-quota-monitor/quotas.json` (`chmod 600`)
 - [x] Iniciar app em segundo plano, provar ícone visível no tray do Zorin OS 18.2 (captura de tela)
 - [x] Provar clique único esquerdo no ícone abrindo o popup com cota REAL (captura de tela)

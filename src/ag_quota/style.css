@@ -1,22 +1,22 @@
-/* Antigravity Quota Monitor (Skuld) — Tema Dark Glass Moderno */
+/* Antigravity Quota Monitor (Skuld): tema escuro nativo para Zorin OS */
 
 window.ag-popup {
     background-color: #0b1120;
     color: #e2e8f0;
-    font-family: "Inter", "Cantarell", "Ubuntu", sans-serif;
+    font-family: "Ubuntu", "Cantarell", sans-serif;
     font-size: 13px;
 }
 
 .ag-root {
-    background-image: linear-gradient(160deg, rgba(15, 23, 42, 0.98), rgba(11, 17, 32, 0.99));
-    border: 1px solid rgba(148, 163, 184, 0.14);
-    border-radius: 4px;
+    background-color: #0b1120;
+    border: 1px solid rgba(148, 163, 184, 0.16);
+    border-radius: 10px;
     padding: 12px 14px 10px 14px;
 }
 
 .ag-header {
     padding-bottom: 10px;
-    border-bottom: 1px solid rgba(148, 163, 184, 0.12);
+    border-bottom: 1px solid rgba(148, 163, 184, 0.14);
 }
 
 .ag-title {
@@ -36,49 +36,50 @@ window.ag-popup {
 }
 
 .ag-chip {
-    border-radius: 999px;
+    border-radius: 6px;
     padding: 2px 8px;
     min-height: 18px;
     font-size: 10.5px;
     font-weight: 600;
-    background-color: rgba(51, 65, 85, 0.65);
+    background-color: rgba(51, 65, 85, 0.55);
     color: #cbd5e1;
+    border: 1px solid rgba(148, 163, 184, 0.16);
 }
 
 .ag-chip-ok {
     background-color: rgba(16, 185, 129, 0.18);
     color: #6ee7b7;
-    border: 1px solid rgba(16, 185, 129, 0.32);
+    border-color: rgba(16, 185, 129, 0.32);
 }
 
 .ag-chip-warn {
     background-color: rgba(245, 158, 11, 0.18);
     color: #fcd34d;
-    border: 1px solid rgba(245, 158, 11, 0.32);
+    border-color: rgba(245, 158, 11, 0.32);
 }
 
 .ag-chip-err {
     background-color: rgba(244, 63, 94, 0.18);
     color: #fda4af;
-    border: 1px solid rgba(244, 63, 94, 0.32);
+    border-color: rgba(244, 63, 94, 0.32);
 }
 
 .ag-chip-best {
     background-color: rgba(56, 189, 248, 0.18);
     color: #7dd3fc;
-    border: 1px solid rgba(56, 189, 248, 0.38);
+    border-color: rgba(56, 189, 248, 0.4);
 }
 
 .ag-chip-plan {
-    background-color: rgba(139, 92, 246, 0.18);
-    color: #c4b5fd;
-    border: 1px solid rgba(139, 92, 246, 0.32);
+    background-color: rgba(51, 65, 85, 0.65);
+    color: #e2e8f0;
+    border-color: rgba(148, 163, 184, 0.28);
 }
 
 .ag-banner {
     background-color: rgba(14, 116, 144, 0.22);
     border: 1px solid rgba(56, 189, 248, 0.35);
-    border-radius: 10px;
+    border-radius: 8px;
     padding: 8px 10px;
     margin-top: 8px;
 }
@@ -100,8 +101,8 @@ window.ag-popup {
 
 button.ag-btn {
     background-image: none;
-    background-color: rgba(30, 41, 59, 0.9);
-    border: 1px solid rgba(148, 163, 184, 0.2);
+    background-color: #1e293b;
+    border: 1px solid rgba(148, 163, 184, 0.22);
     border-radius: 8px;
     color: #e2e8f0;
     padding: 5px 10px;
@@ -111,18 +112,18 @@ button.ag-btn {
 }
 
 button.ag-btn:hover {
-    background-color: rgba(51, 65, 85, 0.95);
+    background-color: #334155;
     border-color: rgba(148, 163, 184, 0.38);
 }
 
 button.ag-btn-primary {
-    background-color: #0284c7;
+    background-color: #0369a1;
     border-color: #38bdf8;
     color: #f8fafc;
 }
 
 button.ag-btn-primary:hover {
-    background-color: #0369a1;
+    background-color: #075985;
 }
 
 button.ag-btn-danger {
@@ -154,7 +155,7 @@ button.ag-btn-ghost:hover {
 }
 
 entry.ag-search {
-    background-color: rgba(15, 23, 42, 0.9);
+    background-color: #0f172a;
     border: 1px solid rgba(148, 163, 184, 0.22);
     border-radius: 8px;
     color: #e2e8f0;
@@ -165,7 +166,7 @@ entry.ag-search {
 
 combobox button.combo {
     background-image: none;
-    background-color: rgba(15, 23, 42, 0.9);
+    background-color: #0f172a;
     border: 1px solid rgba(148, 163, 184, 0.22);
     border-radius: 8px;
     color: #e2e8f0;
@@ -175,27 +176,35 @@ combobox button.combo {
     box-shadow: none;
 }
 
+button.ag-btn:focus,
+entry.ag-search:focus,
+combobox button.combo:focus,
+checkbutton:focus {
+    outline: 2px solid #38bdf8;
+    outline-offset: 2px;
+}
+
 .ag-scroll {
     background-color: transparent;
     border: none;
 }
 
 .ag-card {
-    background-color: rgba(15, 23, 42, 0.85);
-    border: 1px solid rgba(148, 163, 184, 0.14);
+    background-color: #0f172a;
+    border: 1px solid rgba(148, 163, 184, 0.16);
     border-radius: 10px;
     padding: 9px 11px;
     margin-bottom: 7px;
 }
 
 .ag-card-best {
-    background-image: linear-gradient(135deg, rgba(14, 116, 144, 0.18), rgba(15, 23, 42, 0.92));
-    border: 1px solid rgba(56, 189, 248, 0.5);
+    background-color: #0c2233;
+    border: 1px solid rgba(56, 189, 248, 0.55);
 }
 
 .ag-card-err {
-    border-color: rgba(244, 63, 94, 0.35);
-    background-color: rgba(30, 15, 25, 0.78);
+    border-color: rgba(244, 63, 94, 0.38);
+    background-color: #1f111c;
 }
 
 .ag-email {
@@ -229,27 +238,27 @@ combobox button.combo {
 
 progressbar trough {
     background-color: rgba(51, 65, 85, 0.65);
-    border-radius: 999px;
+    border-radius: 6px;
     min-height: 7px;
     border: none;
 }
 
 progressbar progress {
-    border-radius: 999px;
+    border-radius: 6px;
     min-height: 7px;
     border: none;
 }
 
 progressbar.ag-bar-high progress {
-    background-image: linear-gradient(90deg, #10b981, #34d399);
+    background-color: #10b981;
 }
 
 progressbar.ag-bar-mid progress {
-    background-image: linear-gradient(90deg, #d97706, #fbbf24);
+    background-color: #f59e0b;
 }
 
 progressbar.ag-bar-low progress {
-    background-image: linear-gradient(90deg, #e11d48, #fb7185);
+    background-color: #f43f5e;
 }
 
 progressbar.ag-bar-empty progress {
@@ -269,23 +278,23 @@ progressbar.ag-bar-empty progress {
 }
 
 .ag-empty {
-    background-color: rgba(15, 23, 42, 0.6);
+    background-color: #0f172a;
     border: 1px dashed rgba(148, 163, 184, 0.25);
-    border-radius: 12px;
+    border-radius: 10px;
     padding: 24px 18px;
 }
 
 .ag-footer {
     padding-top: 8px;
     margin-top: 4px;
-    border-top: 1px solid rgba(148, 163, 184, 0.12);
+    border-top: 1px solid rgba(148, 163, 184, 0.14);
     font-size: 11px;
     color: #94a3b8;
 }
 
 scrollbar slider {
     background-color: rgba(148, 163, 184, 0.35);
-    border-radius: 999px;
+    border-radius: 6px;
     min-width: 6px;
 }
 

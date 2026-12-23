@@ -153,7 +153,6 @@ def sort_account_snapshots(items: List[Dict[str, Any]], sort_by: str) -> List[Di
         )
     if sort_by == "email":
         return sorted(items, key=lambda a: (a.get("label") or a.get("email") or "").lower())
-    # Default: best_quota
     return sorted(
         items,
         key=lambda a: (
@@ -241,7 +240,7 @@ class AccountStore:
             return dict(self._settings)
 
     def list_account_records(self) -> List[Dict[str, Any]]:
-        """Retorna cópias rasas dos registros internos (contém tokens — uso exclusivo interno)."""
+        """Retorna cópias rasas dos registros internos (contém tokens, uso exclusivo interno)."""
         with self._lock:
             return [dict(v) for v in self._accounts.values()]
 
@@ -372,7 +371,7 @@ class AccountStore:
                     "groups": {},
                     "models": [],
                 }
-            # Em network_error / rate_limited / needs_relogin, preserva last_snapshot!
+            # Em erros transitórios ou de auth, preserva last_snapshot.
             self._last_refresh_at = now_iso
             self._save_accounts_locked()
 
@@ -487,7 +486,7 @@ def demo_payload_20plus(count: int = 24) -> Dict[str, Any]:
         if idx == 7:
             status = "needs_relogin"
             err_code = "invalid_grant"
-            err_msg = "Sessão expirada — faça login novamente nesta conta."
+            err_msg = "Sessão expirada: faça login novamente nesta conta."
             groups = {}
             is_stale = False
         elif idx == 15:
@@ -533,7 +532,7 @@ def demo_payload_20plus(count: int = 24) -> Dict[str, Any]:
                 status = "network_error"
                 is_stale = True
                 err_code = "network_error"
-                err_msg = "Sem conexão — exibindo último dado coletado."
+                err_msg = "Sem conexão: exibindo último dado coletado."
         item = {
             "email": email,
             "label": label,

@@ -193,12 +193,12 @@ class TrayController:
 
         self._menu = self._build_menu()
 
-        # Em X11, StatusIcon permite clique único esquerdo abrir diretamente o popup!
+        # Em X11, StatusIcon permite clique único esquerdo abrir diretamente o popup.
         if not force_ai and has_display and session_type != "wayland":
             try:
                 si = Gtk.StatusIcon()
                 si.set_from_pixbuf(render_tray_pixbuf("empty", 0.65, 32))
-                si.set_tooltip_text(f"{constants.APP_NAME} — carregando...")
+                si.set_tooltip_text(f"{constants.APP_NAME}: carregando...")
                 si.set_title(constants.APP_NAME)
                 si.set_visible(True)
                 si.connect("activate", self._on_status_icon_activate)
