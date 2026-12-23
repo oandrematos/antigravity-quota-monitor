@@ -64,23 +64,23 @@
 - [x] Criar `src/ag_quota/app.py` (CLI `--show`, `--refresh`, `--add-account`, `--import-local`, `--once`, `--demo-20`, `--minimized`, IPC de instância única)
 
 ### Fase 3 — Testes Automatizados e Documentação
-- [ ] Criar suíte `tests/` (`unittest`) cobrindo parser summary/fallback/argon, classificação de erros por conta, ordenação, `chmod 600`, exportação `quotas.json` com 25 contas simuladas, sanitização de logs e fluxo OAuth com servidor loopback simulado
-- [ ] Executar todos os testes e confirmar 100% de aprovação
-- [ ] Escrever `README.md` completo (instalação, uso, passo a passo para o Diretor logar 20+ contas, segurança e especificação oficial de `quotas.json` para a Luna)
-- [ ] Inicializar repositório git limpo com `.gitignore` estrito (auditar que nenhum token/segredo existe em arquivo algum)
+- [x] Criar suíte `tests/` (`unittest`) cobrindo parser summary/fallback/argon, classificação de erros por conta, ordenação, `chmod 600`, exportação `quotas.json` com 25 contas simuladas, sanitização de logs e fluxo OAuth com servidor loopback simulado
+- [x] Executar todos os testes e confirmar 100% de aprovação (11/11 OK em 0,173s)
+- [x] Escrever `README.md` completo (instalação, uso, passo a passo para o Diretor logar 20+ contas, segurança e especificação oficial de `quotas.json` para a Luna)
+- [x] Inicializar repositório git limpo com `.gitignore` estrito (auditar que nenhum token/segredo existe em arquivo algum)
 
 ### Fase 4 — Empacotamento e Instalação Limpa no `andre-pcz`
-- [ ] Criar `packaging/build-deb.sh`, `.desktop`, autostart e gerar `dist/antigravity-quota-monitor_1.0.0_all.deb`
-- [ ] Instalar no `andre-pcz` de forma limpa (`.deb` se sudo disponível; ou instalador `--user` completo em `~/.local/` + `.deb` pronto) e configurar autostart
-- [ ] Verificar comando `antigravity-quota-monitor`, atalho no menu de apps e autostart ativo
+- [x] Criar `packaging/build-deb.sh`, `.desktop`, autostart e gerar `dist/antigravity-quota-monitor_1.0.0_all.deb` (77 KB)
+- [x] Instalar no `andre-pcz` de forma limpa via `sudo dpkg -i` e configurar autostart global (`/etc/xdg/autostart/antigravity-quota-monitor.desktop`) com override XDG pelo app
+- [x] Verificar comando `antigravity-quota-monitor`, atalho no menu de apps e autostart ativo
 
 ### Fase 5 — Prova Ponta a Ponta na Tela Real + Prints
-- [ ] Importar somente leitura a conta local real do Antigravity (ou confirmar login) e validar leitura REAL da API `daily-cloudcode-pa.googleapis.com` + geração de `~/.local/share/antigravity-quota-monitor/quotas.json`
-- [ ] Iniciar app em segundo plano, provar ícone visível no tray do Zorin OS 18.2 (captura de tela)
-- [ ] Provar clique no ícone abrindo o popup com cota REAL (captura de tela)
-- [ ] Provar visualização de 20+ contas (modo `--demo-20` em XDG isolado, sem sujar o `quotas.json` real) mostrando scroll, ordenação e destaque da melhor conta (captura de tela)
-- [ ] Auditar prints, logs e `quotas.json` garantindo zero vazamento de tokens/segredos
-- [ ] Entregar relatório final + passo a passo curto para o Diretor André cadastrar as demais contas conta por conta
+- [x] Importar somente leitura a conta local real do Antigravity e validar leitura REAL da API `daily-cloudcode-pa.googleapis.com` + geração de `~/.local/share/antigravity-quota-monitor/quotas.json` (`chmod 600`)
+- [x] Iniciar app em segundo plano, provar ícone visível no tray do Zorin OS 18.2 (captura de tela)
+- [x] Provar clique único esquerdo no ícone abrindo o popup com cota REAL (captura de tela)
+- [x] Provar visualização de 20+ contas (modo `--demo-20` isolado, sem sujar o `quotas.json` real) mostrando scroll, ordenação e destaque da melhor conta (capturas de tela)
+- [x] Auditar prints, logs e `quotas.json` garantindo zero vazamento de tokens/segredos
+- [x] Entregar relatório final + passo a passo curto para o Diretor André cadastrar as demais contas conta por conta
 
 ---
 
