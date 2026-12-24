@@ -333,6 +333,30 @@ class TestUpdater(unittest.TestCase):
         by_wk = store.sort_account_snapshots(items, "reset_weekly")
         self.assertEqual([x["email"] for x in by_wk], ["a@example.com", "b@example.com"])
 
+    def test_sort_weekly_ignores_claude_reset(self):
+        items = [
+            {
+                "email": "claude_sooner@example.com",
+                "provider": "google",
+                "best_score": 90.0,
+                "groups": {
+                    "gemini": {"window_weekly": {"reset_time": "2099-01-08T00:00:00Z"}},
+                    "claude_gpt": {"window_weekly": {"reset_time": "2099-01-01T12:00:00Z"}},
+                },
+            },
+            {
+                "email": "gemini_sooner@example.com",
+                "provider": "google",
+                "best_score": 50.0,
+                "groups": {
+                    "gemini": {"window_weekly": {"reset_time": "2099-01-02T00:00:00Z"}},
+                    "claude_gpt": {"window_weekly": {"reset_time": "2099-01-10T00:00:00Z"}},
+                },
+            },
+        ]
+        by_wk = store.sort_account_snapshots(items, "reset_weekly")
+        self.assertEqual([x["email"] for x in by_wk], ["gemini_sooner@example.com", "claude_sooner@example.com"])
+
 
 class TestV12CodexVaultAndMeta(unittest.TestCase):
     def test_parse_codex_usage_real_schema(self):

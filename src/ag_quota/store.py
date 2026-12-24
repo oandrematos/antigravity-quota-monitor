@@ -140,12 +140,18 @@ def _group_window_pct(snapshot: Optional[Dict[str, Any]], group_key: str, window
     return -1.0
 
 
-def _earliest_reset_ts(snapshot: Optional[Dict[str, Any]], window_keys: Tuple[str, ...] = ("window_5h", "window_weekly", "argon_weekly")) -> float:
+def _earliest_reset_ts(
+    snapshot: Optional[Dict[str, Any]],
+    window_keys: Tuple[str, ...] = ("window_5h", "window_weekly", "argon_weekly"),
+    group_keys: Optional[Tuple[str, ...]] = None,
+) -> float:
     if not snapshot:
         return float("inf")
     now = time.time()
     best = float("inf")
-    for grp in (snapshot.get("groups") or {}).values():
+    groups = snapshot.get("groups") or {}
+    items = [groups.get(gk) or {} for gk in group_keys] if group_keys else list(groups.values())
+    for grp in items:
         for wkey in window_keys:
             win = grp.get(wkey)
             if isinstance(win, dict) and win.get("reset_time"):
@@ -187,7 +193,11 @@ def sort_account_snapshots(items: List[Dict[str, Any]], sort_by: str) -> List[Di
         return sorted(
             items,
             key=lambda a: (
-                _earliest_reset_ts(a, ("window_5h",)),
+                _earliest_reset_ts(
+                    a,
+                    ("window_5h",),
+                    ("codex",) if a.get("provider") == "codex" else ("gemini",),
+                ),
                 -compute_best_score(a),
                 a.get("email", "").lower(),
             ),
@@ -196,7 +206,11 @@ def sort_account_snapshots(items: List[Dict[str, Any]], sort_by: str) -> List[Di
         return sorted(
             items,
             key=lambda a: (
-                _earliest_reset_ts(a, ("window_weekly", "argon_weekly")),
+                _earliest_reset_ts(
+                    a,
+                    ("window_weekly",),
+                    ("codex",) if a.get("provider") == "codex" else ("gemini",),
+                ),
                 -compute_best_score(a),
                 a.get("email", "").lower(),
             ),

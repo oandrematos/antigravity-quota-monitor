@@ -174,22 +174,13 @@ class AccountQuota {
   }
 
   DateTime? earliestReset({bool weeklyOnly = false, bool fiveHourOnly = false}) {
-    final now = DateTime.now().toUtc();
-    DateTime? best;
-    for (final grp in groups.values) {
-      final candidates = <QuotaWindow?>[
-        if (!weeklyOnly) grp.window5h,
-        if (!fiveHourOnly) grp.windowWeekly,
-        if (!fiveHourOnly) grp.argonWeekly,
-      ];
-      for (final win in candidates) {
-        final dt = win?.resetDateTime;
-        if (dt != null && dt.isAfter(now) && (best == null || dt.isBefore(best))) {
-          best = dt;
-        }
-      }
-    }
-    return best;
+    // Padrao: reset semanal do Gemini (ou Codex para contas Codex), sem misturar Claude.
+    final grp = isCodex ? groups['codex'] : groups['gemini'];
+    if (grp == null) return null;
+    final win = fiveHourOnly ? grp.window5h : grp.windowWeekly;
+    final dt = win?.resetDateTime;
+    if (dt != null && dt.isAfter(DateTime.now().toUtc())) return dt;
+    return null;
   }
 
   factory AccountQuota.fromJson(Map<String, dynamic> json) {

@@ -264,24 +264,18 @@ def _find_active_local_account(accounts: List[Dict[str, Any]]) -> Optional[Dict[
 
 
 def _earliest_reset_for_account(acc: Dict[str, Any], sort_by: str = "best_quota") -> str:
-    now = time.time()
-    best_ts: Optional[float] = None
-    best_iso: Optional[str] = None
-    if sort_by == "reset_weekly":
-        keys = ("window_weekly", "argon_weekly")
-    elif sort_by == "reset_5h":
-        keys = ("window_5h",)
-    else:
-        keys = ("window_5h", "window_weekly", "argon_weekly")
-    for grp in (acc.get("groups") or {}).values():
-        for key in keys:
-            win = grp.get(key)
-            if isinstance(win, dict) and win.get("reset_time"):
-                ts = store.parse_iso_timestamp(win["reset_time"])
-                if ts is not None and ts > now and (best_ts is None or ts < best_ts):
-                    best_ts = ts
-                    best_iso = win["reset_time"]
-    return format_reset_short(best_iso)
+    """Padrao: tempo restante para o reset semanal do Gemini (ou Codex para contas Codex).
+
+    Quando sort_by == 'reset_5h', mostra o reset de 5h do Gemini (ou Codex).
+    """
+    groups = acc.get("groups") or {}
+    grp_key = "codex" if acc.get("provider") == "codex" else "gemini"
+    grp = groups.get(grp_key) or {}
+    wkey = "window_5h" if sort_by == "reset_5h" else "window_weekly"
+    win = grp.get(wkey)
+    if isinstance(win, dict) and win.get("reset_time"):
+        return format_reset_short(win["reset_time"])
+    return ""
 
 
 def _clear_box(container: Gtk.Container) -> None:
