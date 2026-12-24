@@ -407,9 +407,9 @@ class _TableCellBar extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(
-            metric.pct == null ? '--' : '${metric.pct!.round()}',
+            fmtPct(metric.pct),
             style: TextStyle(
-              fontSize: 10.5,
+              fontSize: 10.0,
               fontWeight: FontWeight.w700,
               color: metric.pct == null ? palette.fgMuted : palette.fg,
             ),
