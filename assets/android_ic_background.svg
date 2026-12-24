@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="108" height="108" viewBox="0 0 108 108">
+  <defs>
+    <linearGradient id="abg-base" x1="0" y1="0" x2="108" y2="108" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0b1120" />
+      <stop offset="55%" stop-color="#0f172a" />
+      <stop offset="100%" stop-color="#091324" />
+    </linearGradient>
+    <radialGradient id="abg-glow" cx="54" cy="52" r="54" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#10b981" stop-opacity="0.28" />
+      <stop offset="50%" stop-color="#0369a1" stop-opacity="0.22" />
+      <stop offset="100%" stop-color="#0b1120" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="abg-sheen" x1="20" y1="0" x2="62" y2="62" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.16" />
+      <stop offset="100%" stop-color="#0b1120" stop-opacity="0" />
+    </linearGradient>
+  </defs>
+  <rect width="108" height="108" fill="url(#abg-base)" />
+  <rect width="108" height="108" fill="url(#abg-glow)" />
+  <path d="M0,0 H108 V34 L0,68 Z" fill="url(#abg-sheen)" />
+</svg>
