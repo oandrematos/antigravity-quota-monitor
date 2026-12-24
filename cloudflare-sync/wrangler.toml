@@ -1,14 +1,12 @@
 name = "antigravity-quota-sync"
 main = "src/index.ts"
 compatibility_date = "2025-01-01"
-workers_dev = true
+workers_dev = false
 
-# Substitua pelo ID retornado em: npx wrangler kv namespace create QUOTA_SYNC_KV
+routes = [
+  { pattern = "quota.nexusdesktop2026.dpdns.org", custom_domain = true }
+]
+
 [[kv_namespaces]]
 binding = "QUOTA_SYNC_KV"
-id = "REPLACE_WITH_YOUR_KV_NAMESPACE_ID"
-
-# Opcional: para dominio proprio (ex.: quota.nexusdesktop2026.dpdns.org), descomente:
-# routes = [
-#   { pattern = "quota.nexusdesktop2026.dpdns.org", custom_domain = true }
-# ]
+id = "7db95b05698a4b5b8026fbd4749f9b4a"

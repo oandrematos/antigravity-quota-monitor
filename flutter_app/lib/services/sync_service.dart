@@ -44,6 +44,9 @@ class SyncConfig {
 }
 
 class SyncService {
+  static const _kDefaultUrl = String.fromEnvironment('SYNC_URL', defaultValue: '');
+  static const _kDefaultReadToken = String.fromEnvironment('SYNC_READ_TOKEN', defaultValue: '');
+
   static const _kUrl = 'sync_url';
   static const _kToken = 'sync_read_token';
   static const _kChart = 'chart_style';
@@ -55,9 +58,11 @@ class SyncService {
 
   Future<SyncConfig> loadConfig() async {
     final prefs = await SharedPreferences.getInstance();
+    final savedUrl = prefs.getString(_kUrl) ?? '';
+    final savedTok = prefs.getString(_kToken) ?? '';
     return SyncConfig(
-      url: prefs.getString(_kUrl) ?? '',
-      readToken: prefs.getString(_kToken) ?? '',
+      url: savedUrl.isNotEmpty ? savedUrl : _kDefaultUrl,
+      readToken: savedTok.isNotEmpty ? savedTok : _kDefaultReadToken,
       chartStyle: prefs.getString(_kChart) ?? 'circular',
       sortBy: prefs.getString(_kSort) ?? 'reset_weekly',
       themeId: prefs.getString(_kTheme) ?? 'antigravity-slate',

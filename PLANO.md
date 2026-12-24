@@ -106,7 +106,7 @@
 - [x] App Flutter Windows + Android (`flutter_app/`): modelos `quotas.json` v1 (Google + Codex + `is_active_local` + `is_trial`/`trial_days_left` + `family_role`/`family_group`), 6 estilos de grafico (incluindo `segmented` com 10 blocos), 8 paletas x claro/escuro = 16 temas, ordenacao `reset_weekly`/`reset_5h`, cache offline e decodificador E2EE `.agvault` (Scrypt + AES-256-GCM)
 - [x] Workflow CI `.github/workflows/flutter-release.yml` (build Android APK + Windows ZIP em tags `v*` ou manual)
 - [x] Testes Python (`20/20 OK`), `flutter analyze --no-fatal-infos` (0 erros) e `flutter test` (`1/1 OK`)
-- [ ] Deploy final do Worker no painel Cloudflare pelo Diretor (`wrangler login` → `kv namespace create` → `secret put` → `wrangler deploy`)
+- [x] Deploy final do Worker no Cloudflare (`https://quota.nexusdesktop2026.dpdns.org`, KV `QUOTA_SYNC_KV`), tokens `WRITE_TOKEN`/`READ_TOKEN` gravados como Secrets e em `settings.json` (`chmod 600`), sync ao vivo provado (`14/14 OK`, `65.518 bytes`) e `v1.3.0` `.deb` instalado no `andre-pcz`
 
 ---
 

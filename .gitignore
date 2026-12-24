@@ -24,3 +24,8 @@ settings.json
 
 # Temporary captures/screenshots kept out of git unless curated
 *.tmp
+
+# Node / Wrangler
+node_modules/
+.wrangler/
+*.apk
