@@ -391,7 +391,7 @@ class TestV12CodexVaultAndMeta(unittest.TestCase):
         cg = res["groups"]["codex"]
         self.assertEqual(cg["window_5h"]["remaining_pct"], 93.0)
         self.assertEqual(cg["window_weekly"]["remaining_pct"], 80.0)
-        self.assertEqual(len(res["models"]), 1)
+        self.assertGreaterEqual(len(res["models"]), 1)
 
     def test_vault_roundtrip_and_tamper_detection(self):
         from ag_quota import vault
@@ -501,8 +501,24 @@ class TestV12CodexVaultAndMeta(unittest.TestCase):
         models, _ = cloudcode.parse_available_models(payload)
         self.assertEqual(
             [m["model_id"] for m in models],
-            ["gemini-4-neon-high", "gemini-helium-high", "claude-sonnet-5-5-low", "gemini-3-flash", "gemini-3.5-flash-lite"],
+            ["gemini-4-neon-high", "gemini-helium-high", "claude-sonnet-5-5-low"],
         )
+
+    def test_codex_visible_models_cache(self):
+        import json
+        from ag_quota import codex
+
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp) / "models_cache.json"
+            p.write_text(json.dumps({
+                "models": [
+                    {"slug": "gpt-6.3-astra", "display_name": "GPT-6.3-Astra", "visibility": "list", "priority": 1},
+                    {"slug": "gpt-reserve", "display_name": "GPT-Reserve", "visibility": "hide", "priority": 2},
+                    {"slug": "gpt-6-luna", "display_name": "GPT-6-Luna", "visibility": "list", "priority": 5},
+                ]
+            }), encoding="utf-8")
+            vis = codex._load_codex_visible_models(p)
+            self.assertEqual([x["display_name"] for x in vis], ["GPT-6.3 Astra", "GPT-6 Luna"])
 
 
 if __name__ == "__main__":

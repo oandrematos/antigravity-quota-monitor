@@ -18,6 +18,39 @@ logger = security.get_logger("ag_quota.codex")
 CODEX_USAGE_URL = "https://chatgpt.com/backend-api/wham/usage"
 CODEX_USER_AGENT = "codex-cli/0.1.0"
 CODEX_AUTH_DEFAULT_PATH = Path.home() / ".codex" / "auth.json"
+CODEX_MODELS_CACHE_PATH = Path.home() / ".codex" / "models_cache.json"
+
+
+def _load_codex_visible_models(cache_path: Optional[Path] = None) -> List[Dict[str, Any]]:
+    """Le a lista oficial de modelos visiveis do Codex (~/.codex/models_cache.json)."""
+    path = cache_path or CODEX_MODELS_CACHE_PATH
+    if not path.exists():
+        return []
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return []
+    models = raw.get("models") if isinstance(raw, dict) else None
+    if not isinstance(models, list):
+        return []
+    visible: List[Tuple[int, str, str]] = []
+    for m in models:
+        if not isinstance(m, dict):
+            continue
+        if m.get("visibility") != "list":
+            continue
+        slug = str(m.get("slug") or "").strip()
+        if not slug:
+            continue
+        name = str(m.get("display_name") or slug).strip()
+        # Normaliza 'GPT-6.3-Astra' -> 'GPT-6.3 Astra' para bater com o seletor.
+        if name.startswith("GPT-") and name.count("-") >= 2:
+            parts = name.split("-", 2)
+            name = f"{parts[0]}-{parts[1]} {parts[2].replace('-', ' ')}"
+        prio = int(m.get("priority") or 999)
+        visible.append((prio, slug, name))
+    visible.sort(key=lambda x: (x[0], x[2].lower()))
+    return [{"model_id": slug, "display_name": name} for _, slug, name in visible]
 
 
 class CodexError(RuntimeError):
@@ -182,18 +215,52 @@ def parse_codex_usage(payload: Dict[str, Any]) -> Dict[str, Any]:
         codex_group["window_weekly"] = w_sec
 
     models_out: List[Dict[str, Any]] = []
+    usage_by_id: Dict[str, Dict[str, Any]] = {}
     model_usage = payload.get("model_usage")
     if isinstance(model_usage, dict):
-        for mid, minfo in sorted(model_usage.items()):
-            if not isinstance(minfo, dict):
-                continue
-            avail = minfo.get("available")
+        for mid, minfo in model_usage.items():
+            if isinstance(minfo, dict):
+                usage_by_id[str(mid)] = minfo
+
+    rem_5h = (codex_group.get("window_5h") or {}).get("remaining_pct")
+    rem_wk = (codex_group.get("window_weekly") or {}).get("remaining_pct")
+    default_rem: Optional[float] = None
+    for candidate in (rem_5h, rem_wk):
+        if candidate is not None and (default_rem is None or float(candidate) < default_rem):
+            default_rem = float(candidate)
+
+    cached_visible = _load_codex_visible_models()
+    if cached_visible:
+        for item in cached_visible:
+            mid = item["model_id"]
+            minfo = usage_by_id.get(mid)
+            if minfo is not None:
+                avail = bool(minfo.get("available", True))
+                pct = default_rem if (avail and default_rem is not None) else (100.0 if avail else 0.0)
+                reset_t = _unix_to_iso(minfo.get("available_at")) if minfo.get("available_at") else None
+            else:
+                pct = default_rem if default_rem is not None else 100.0
+                reset_t = None
             models_out.append(
                 {
-                    "model_id": str(mid),
-                    "display_name": str(mid),
-                    "remaining_pct": 100.0 if avail else 0.0,
-                    "remaining_fraction": 1.0 if avail else 0.0,
+                    "model_id": mid,
+                    "display_name": item["display_name"],
+                    "remaining_pct": pct,
+                    "remaining_fraction": round(pct / 100.0, 4),
+                    "reset_time": reset_t,
+                    "provider": "codex",
+                }
+            )
+    elif usage_by_id:
+        for mid, minfo in sorted(usage_by_id.items()):
+            avail = bool(minfo.get("available", True))
+            pct = default_rem if (avail and default_rem is not None) else (100.0 if avail else 0.0)
+            models_out.append(
+                {
+                    "model_id": mid,
+                    "display_name": mid,
+                    "remaining_pct": pct,
+                    "remaining_fraction": round(pct / 100.0, 4),
                     "reset_time": _unix_to_iso(minfo.get("available_at")) if minfo.get("available_at") else None,
                     "provider": "codex",
                 }

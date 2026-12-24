@@ -208,8 +208,9 @@ def parse_available_models(payload: Dict[str, Any]) -> Tuple[List[Dict[str, Any]
     gem_candidates: List[Dict[str, Any]] = []
     c3p_candidates: List[Dict[str, Any]] = []
 
-    # Lista oficial do plano: seletor de agente (agentModelSorts) + modelos utilitarios.
-    # Ids legados (ex.: gemini-2.5-flash*) e aliases internos (*-tiered-*) ficam de fora.
+    # Lista oficial do seletor do plano: somente agentModelSorts.
+    # Modelos utilitarios (command/mquery/webSearch/commitMessage), ids legados
+    # e aliases internos (*-tiered-*) ficam de fora para bater 1:1 com o app.
     official_ids: List[str] = []
     for sort in payload.get("agentModelSorts") or []:
         if not isinstance(sort, dict):
@@ -219,12 +220,6 @@ def parse_available_models(payload: Dict[str, Any]) -> Tuple[List[Dict[str, Any]
                 for mid in grp.get("modelIds") or []:
                     if str(mid) not in official_ids:
                         official_ids.append(str(mid))
-    for util_key in ("commandModelIds", "mqueryModelIds", "webSearchModelIds", "commitMessageModelIds"):
-        vals = payload.get(util_key)
-        if isinstance(vals, list):
-            for mid in vals:
-                if str(mid) not in official_ids:
-                    official_ids.append(str(mid))
     official_set = set(official_ids) if official_ids else None
     seen_display: set[str] = set()
 
