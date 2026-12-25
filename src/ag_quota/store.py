@@ -33,6 +33,8 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
     "sync_url": "",
     "sync_write_token": "",
     "sync_read_token": "",
+    "sync_min_interval_sec": constants.DEFAULT_SYNC_MIN_INTERVAL_SEC,
+    "sync_heartbeat_sec": constants.DEFAULT_SYNC_HEARTBEAT_SEC,
 }
 
 VALID_SORT_KEYS = (

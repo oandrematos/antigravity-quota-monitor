@@ -4,10 +4,17 @@ export interface Env {
   READ_TOKEN?: string;
 }
 
+interface QuotaMeta {
+  contentHash?: string;
+  syncedAt?: string;
+}
+
 const KEY_QUOTAS = "quotas:latest";
 const KEY_VAULT = "vault:latest";
 const MAX_QUOTAS_BYTES = 512 * 1024; // 512 KB
 const MAX_VAULT_BYTES = 1024 * 1024; // 1 MB
+const MEM_CACHE_TTL_MS = 60_000; // 60s in-memory cache per isolate
+const KV_READ_CACHE_TTL_SEC = 60; // 60s edge cache on KV reads
 
 const FORBIDDEN_SECRET_KEYS = new Set([
   "access_token",
@@ -17,21 +24,37 @@ const FORBIDDEN_SECRET_KEYS = new Set([
   "authorization",
 ]);
 
-function corsHeaders(): Record<string, string> {
+const VOLATILE_KEYS = new Set([
+  "generated_at",
+  "last_refresh_at",
+  "synced_at",
+  "last_attempt_at",
+  "last_fetched_at",
+  "refresh_interval_sec",
+]);
+
+// Isolate-level cache to avoid redundant KV reads and skip unchanged KV writes.
+let cachedQuotasRaw: string | null = null;
+let cachedQuotasHash: string | null = null;
+let cachedQuotasAt = 0;
+
+function corsHeaders(extra: Record<string, string> = {}): Record<string, string> {
   return {
     "Access-Control-Allow-Origin": "*",
     "Access-Control-Allow-Methods": "GET, PUT, OPTIONS",
-    "Access-Control-Allow-Headers": "Authorization, Content-Type",
-    "Cache-Control": "no-store",
+    "Access-Control-Allow-Headers": "Authorization, Content-Type, If-None-Match",
+    "Access-Control-Expose-Headers": "ETag, Retry-After",
+    ...extra,
   };
 }
 
-function jsonResponse(body: unknown, status = 200): Response {
+function jsonResponse(body: unknown, status = 200, extraHeaders: Record<string, string> = {}): Response {
   return new Response(JSON.stringify(body), {
     status,
     headers: {
       "Content-Type": "application/json; charset=utf-8",
-      ...corsHeaders(),
+      "Cache-Control": "no-store",
+      ...corsHeaders(extraHeaders),
     },
   });
 }
@@ -80,6 +103,56 @@ function containsForbiddenKeys(node: unknown, depth = 0): boolean {
   return false;
 }
 
+function canonicalize(node: unknown): unknown {
+  if (node === null || typeof node !== "object") {
+    return node;
+  }
+  if (Array.isArray(node)) {
+    return node.map(canonicalize);
+  }
+  const out: Record<string, unknown> = {};
+  const keys = Object.keys(node as Record<string, unknown>).sort();
+  for (const k of keys) {
+    if (VOLATILE_KEYS.has(k)) continue;
+    out[k] = canonicalize((node as Record<string, unknown>)[k]);
+  }
+  return out;
+}
+
+async function sha256Hex(input: string): Promise<string> {
+  const buf = new TextEncoder().encode(input);
+  const digest = await crypto.subtle.digest("SHA-256", buf);
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+async function computeQuotasHash(parsed: Record<string, unknown>): Promise<string> {
+  const accounts = Array.isArray(parsed.accounts) ? [...parsed.accounts] : [];
+  accounts.sort((a, b) => {
+    const ea = String((a as Record<string, unknown>)?.email || "").toLowerCase();
+    const eb = String((b as Record<string, unknown>)?.email || "").toLowerCase();
+    return ea.localeCompare(eb);
+  });
+  const normalized = canonicalize({ ...parsed, accounts });
+  return sha256Hex(JSON.stringify(normalized));
+}
+
+function isQuotaLimitError(err: unknown): boolean {
+  const msg = String(err || "").toLowerCase();
+  return msg.includes("limit") || msg.includes("quota") || msg.includes("429") || msg.includes("too many");
+}
+
+function etagMatches(req: Request, etag: string): boolean {
+  const inm = req.headers.get("If-None-Match");
+  if (!inm) return false;
+  const cleanTarget = etag.replace(/^W\//, "").replace(/^"|"$/g, "");
+  return inm
+    .split(",")
+    .map((part) => part.trim().replace(/^W\//, "").replace(/^"|"$/g, ""))
+    .some((candidate) => candidate === cleanTarget || candidate === "*");
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     if (request.method === "OPTIONS") {
@@ -90,7 +163,7 @@ export default {
     const path = url.pathname.replace(/\/+$/, "") || "/";
 
     if (path === "/health" && request.method === "GET") {
-      return jsonResponse({ ok: true, service: "antigravity-quota-sync", version: 1 });
+      return jsonResponse({ ok: true, service: "antigravity-quota-sync", version: 2 });
     }
 
     if (path === "/v1/quotas") {
@@ -98,13 +171,64 @@ export default {
         if (!isReadAuthorized(request, env)) {
           return jsonResponse({ error: "unauthorized" }, 401);
         }
-        const raw = await env.QUOTA_SYNC_KV.get(KEY_QUOTAS);
-        if (!raw) {
-          return jsonResponse({ error: "not_found" }, 404);
+        const now = Date.now();
+        let raw = cachedQuotasRaw;
+        let contentHash = cachedQuotasHash;
+
+        if (!raw || now - cachedQuotasAt > MEM_CACHE_TTL_MS) {
+          try {
+            const res = await env.QUOTA_SYNC_KV.getWithMetadata<QuotaMeta>(KEY_QUOTAS, {
+              type: "text",
+              cacheTtl: KV_READ_CACHE_TTL_SEC,
+            });
+            if (!res.value) {
+              return jsonResponse({ error: "not_found" }, 404);
+            }
+            raw = res.value;
+            contentHash = res.metadata?.contentHash || (await sha256Hex(raw));
+            cachedQuotasRaw = raw;
+            cachedQuotasHash = contentHash;
+            cachedQuotasAt = now;
+          } catch (err) {
+            if (isQuotaLimitError(err)) {
+              if (cachedQuotasRaw) {
+                const fallbackTag = cachedQuotasHash ? `"${cachedQuotasHash.slice(0, 24)}"` : undefined;
+                return new Response(cachedQuotasRaw, {
+                  status: 200,
+                  headers: {
+                    "Content-Type": "application/json; charset=utf-8",
+                    "Cache-Control": "private, max-age=300",
+                    ...(fallbackTag ? { ETag: fallbackTag } : {}),
+                    ...corsHeaders(),
+                  },
+                });
+              }
+              return jsonResponse({ error: "kv_rate_limited" }, 429, { "Retry-After": "3600" });
+            }
+            throw err;
+          }
         }
+
+        const etag = contentHash ? `"${contentHash.slice(0, 24)}"` : undefined;
+        if (etag && etagMatches(request, etag)) {
+          return new Response(null, {
+            status: 304,
+            headers: {
+              ETag: etag,
+              "Cache-Control": "private, max-age=60",
+              ...corsHeaders(),
+            },
+          });
+        }
+
         return new Response(raw, {
           status: 200,
-          headers: { "Content-Type": "application/json; charset=utf-8", ...corsHeaders() },
+          headers: {
+            "Content-Type": "application/json; charset=utf-8",
+            "Cache-Control": "private, max-age=60",
+            ...(etag ? { ETag: etag } : {}),
+            ...corsHeaders(),
+          },
         });
       }
 
@@ -128,12 +252,76 @@ export default {
         if (containsForbiddenKeys(parsed)) {
           return jsonResponse({ error: "forbidden_secret_field" }, 400);
         }
+
+        const forceWrite = url.searchParams.get("force") === "1";
+        const contentHash = await computeQuotasHash(parsed);
+
+        if (!forceWrite) {
+          let existingHash = cachedQuotasHash;
+          if (!existingHash) {
+            try {
+              const cur = await env.QUOTA_SYNC_KV.getWithMetadata<QuotaMeta>(KEY_QUOTAS, {
+                type: "text",
+                cacheTtl: KV_READ_CACHE_TTL_SEC,
+              });
+              existingHash = cur.metadata?.contentHash || null;
+              if (cur.value) {
+                cachedQuotasRaw = cur.value;
+                cachedQuotasHash = existingHash;
+                cachedQuotasAt = Date.now();
+              }
+            } catch (err) {
+              if (isQuotaLimitError(err)) {
+                return jsonResponse({ error: "kv_rate_limited" }, 429, { "Retry-After": "3600" });
+              }
+            }
+          }
+          if (existingHash && existingHash === contentHash) {
+            return jsonResponse(
+              {
+                ok: true,
+                skipped: true,
+                reason: "unchanged",
+                content_hash: contentHash.slice(0, 24),
+                accounts: parsed.accounts.length,
+              },
+              200,
+              { ETag: `"${contentHash.slice(0, 24)}"` }
+            );
+          }
+        }
+
+        const syncedAt = new Date().toISOString();
         const stored = JSON.stringify({
           ...parsed,
-          synced_at: new Date().toISOString(),
+          synced_at: syncedAt,
+          content_hash: contentHash.slice(0, 24),
         });
-        await env.QUOTA_SYNC_KV.put(KEY_QUOTAS, stored);
-        return jsonResponse({ ok: true, bytes: stored.length, accounts: parsed.accounts.length });
+        try {
+          await env.QUOTA_SYNC_KV.put(KEY_QUOTAS, stored, {
+            metadata: { contentHash, syncedAt },
+          });
+        } catch (err) {
+          if (isQuotaLimitError(err)) {
+            return jsonResponse({ error: "kv_rate_limited" }, 429, { "Retry-After": "3600" });
+          }
+          throw err;
+        }
+        cachedQuotasRaw = stored;
+        cachedQuotasHash = contentHash;
+        cachedQuotasAt = Date.now();
+        return jsonResponse(
+          {
+            ok: true,
+            skipped: false,
+            bytes: stored.length,
+            accounts: parsed.accounts.length,
+            content_hash: contentHash.slice(0, 24),
+            synced_at: syncedAt,
+          },
+          200,
+          { ETag: `"${contentHash.slice(0, 24)}"` }
+        );
       }
       return jsonResponse({ error: "method_not_allowed" }, 405);
     }
@@ -143,13 +331,17 @@ export default {
         if (!isReadAuthorized(request, env)) {
           return jsonResponse({ error: "unauthorized" }, 401);
         }
-        const raw = await env.QUOTA_SYNC_KV.get(KEY_VAULT);
+        const raw = await env.QUOTA_SYNC_KV.get(KEY_VAULT, { cacheTtl: KV_READ_CACHE_TTL_SEC });
         if (!raw) {
           return jsonResponse({ error: "not_found" }, 404);
         }
         return new Response(raw, {
           status: 200,
-          headers: { "Content-Type": "application/json; charset=utf-8", ...corsHeaders() },
+          headers: {
+            "Content-Type": "application/json; charset=utf-8",
+            "Cache-Control": "no-store",
+            ...corsHeaders(),
+          },
         });
       }
 
@@ -180,8 +372,18 @@ export default {
         if (containsForbiddenKeys(parsed)) {
           return jsonResponse({ error: "forbidden_secret_field" }, 400);
         }
-        await env.QUOTA_SYNC_KV.put(KEY_VAULT, JSON.stringify(parsed));
-        return jsonResponse({ ok: true, bytes: text.length });
+        const vaultHash = await sha256Hex(`${parsed.salt_b64}:${parsed.nonce_b64}:${parsed.ciphertext_b64}`);
+        const cur = await env.QUOTA_SYNC_KV.getWithMetadata<QuotaMeta>(KEY_VAULT, {
+          type: "text",
+          cacheTtl: KV_READ_CACHE_TTL_SEC,
+        });
+        if (cur.metadata?.contentHash === vaultHash) {
+          return jsonResponse({ ok: true, skipped: true, reason: "unchanged" });
+        }
+        await env.QUOTA_SYNC_KV.put(KEY_VAULT, JSON.stringify(parsed), {
+          metadata: { contentHash: vaultHash, syncedAt: new Date().toISOString() },
+        });
+        return jsonResponse({ ok: true, skipped: false, bytes: text.length });
       }
       return jsonResponse({ error: "method_not_allowed" }, 405);
     }

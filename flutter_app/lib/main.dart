@@ -16,24 +16,41 @@ class AgQuotaApp extends StatefulWidget {
   State<AgQuotaApp> createState() => _AgQuotaAppState();
 }
 
-class _AgQuotaAppState extends State<AgQuotaApp> {
+class _AgQuotaAppState extends State<AgQuotaApp> with WidgetsBindingObserver {
   final SyncService _sync = SyncService();
   SyncConfig _cfg = const SyncConfig();
   QuotaSnapshot? _snapshot;
   bool _loading = false;
   String? _error;
   Timer? _timer;
+  bool _inForeground = true;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _bootstrap();
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final active = state == AppLifecycleState.resumed;
+    if (active == _inForeground) return;
+    _inForeground = active;
+    if (active) {
+      _resetTimer();
+      _refreshIfStale();
+    } else {
+      // Zero polling / zero KV reads while Android app is in background.
+      _timer?.cancel();
+    }
   }
 
   Future<void> _bootstrap() async {
@@ -46,27 +63,39 @@ class _AgQuotaAppState extends State<AgQuotaApp> {
     });
     _resetTimer();
     if (cfg.url.isNotEmpty) {
-      await _refresh();
+      await _refreshIfStale();
     }
   }
 
   void _resetTimer() {
     _timer?.cancel();
-    if (_cfg.url.isEmpty) return;
-    _timer = Timer.periodic(Duration(seconds: _cfg.refreshSeconds.clamp(60, 300)), (_) => _refresh());
+    if (_cfg.url.isEmpty || !_inForeground) return;
+    final interval = _cfg.refreshSeconds.clamp(300, 1800);
+    _timer = Timer.periodic(Duration(seconds: interval), (_) => _refresh(force: false));
   }
 
-  Future<void> _refresh() async {
+  Future<void> _refreshIfStale() async {
+    if (_cfg.url.isEmpty) return;
+    final cachedAt = await _sync.loadCachedAtMs();
+    final ageMs = DateTime.now().millisecondsSinceEpoch - cachedAt;
+    if (_snapshot == null || ageMs >= _cfg.refreshSeconds.clamp(300, 1800) * 1000) {
+      await _refresh(force: false);
+    }
+  }
+
+  Future<void> _refresh({bool force = true}) async {
     if (_cfg.url.isEmpty) return;
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
-      final snap = await _sync.fetchRemoteQuotas(_cfg.url, _cfg.readToken);
+      final res = await _sync.fetchRemoteQuotas(_cfg.url, _cfg.readToken, force: force);
       if (!mounted) return;
       setState(() {
-        _snapshot = snap;
+        if (res.snapshot != null) {
+          _snapshot = res.snapshot;
+        }
         _loading = false;
       });
     } catch (e) {
@@ -84,7 +113,7 @@ class _AgQuotaAppState extends State<AgQuotaApp> {
     setState(() => _cfg = next);
     _resetTimer();
     if (next.url.isNotEmpty) {
-      await _refresh();
+      await _refresh(force: true);
     }
   }
 
@@ -125,7 +154,7 @@ class _AgQuotaAppState extends State<AgQuotaApp> {
             loading: _loading,
             error: _error,
             palette: pal,
-            onRefresh: _refresh,
+            onRefresh: () => _refresh(force: true),
             onSaveConfig: _saveConfig,
           );
         },

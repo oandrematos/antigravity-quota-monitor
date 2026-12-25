@@ -19,7 +19,7 @@ class SyncConfig {
     this.sortBy = 'reset_weekly',
     this.themeId = 'antigravity-slate',
     this.appearanceMode = 'system',
-    this.refreshSeconds = 120,
+    this.refreshSeconds = 300,
   });
 
   SyncConfig copyWith({
@@ -43,6 +43,18 @@ class SyncConfig {
   }
 }
 
+class SyncResult {
+  final QuotaSnapshot? snapshot;
+  final bool notModified;
+  final int? retryAfterSec;
+
+  const SyncResult({
+    this.snapshot,
+    this.notModified = false,
+    this.retryAfterSec,
+  });
+}
+
 class SyncService {
   static const _kDefaultUrl = String.fromEnvironment('SYNC_URL', defaultValue: '');
   static const _kDefaultReadToken = String.fromEnvironment('SYNC_READ_TOKEN', defaultValue: '');
@@ -55,11 +67,15 @@ class SyncService {
   static const _kMode = 'appearance_mode';
   static const _kInterval = 'refresh_seconds';
   static const _kCacheJson = 'cached_quotas_json';
+  static const _kCacheEtag = 'cached_quotas_etag';
+  static const _kCacheAtMs = 'cached_quotas_at_ms';
+  static const _kBackoffUntilMs = 'sync_backoff_until_ms';
 
   Future<SyncConfig> loadConfig() async {
     final prefs = await SharedPreferences.getInstance();
     final savedUrl = prefs.getString(_kUrl) ?? '';
     final savedTok = prefs.getString(_kToken) ?? '';
+    final savedInterval = prefs.getInt(_kInterval) ?? 300;
     return SyncConfig(
       url: savedUrl.isNotEmpty ? savedUrl : _kDefaultUrl,
       readToken: savedTok.isNotEmpty ? savedTok : _kDefaultReadToken,
@@ -67,7 +83,7 @@ class SyncService {
       sortBy: prefs.getString(_kSort) ?? 'reset_weekly',
       themeId: prefs.getString(_kTheme) ?? 'antigravity-slate',
       appearanceMode: prefs.getString(_kMode) ?? 'system',
-      refreshSeconds: prefs.getInt(_kInterval) ?? 120,
+      refreshSeconds: savedInterval < 300 ? 300 : savedInterval,
     );
   }
 
@@ -79,7 +95,7 @@ class SyncService {
     await prefs.setString(_kSort, cfg.sortBy);
     await prefs.setString(_kTheme, cfg.themeId);
     await prefs.setString(_kMode, cfg.appearanceMode);
-    await prefs.setInt(_kInterval, cfg.refreshSeconds);
+    await prefs.setInt(_kInterval, cfg.refreshSeconds.clamp(300, 1800));
   }
 
   Future<QuotaSnapshot?> loadCachedSnapshot() async {
@@ -93,23 +109,62 @@ class SyncService {
     }
   }
 
-  Future<QuotaSnapshot> fetchRemoteQuotas(String baseUrl, String readToken) async {
+  Future<int> loadCachedAtMs() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getInt(_kCacheAtMs) ?? 0;
+  }
+
+  Future<int> loadBackoffUntilMs() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getInt(_kBackoffUntilMs) ?? 0;
+  }
+
+  Future<SyncResult> fetchRemoteQuotas(String baseUrl, String readToken, {bool force = false}) async {
+    final prefs = await SharedPreferences.getInstance();
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    final backoffUntil = prefs.getInt(_kBackoffUntilMs) ?? 0;
+    if (!force && nowMs < backoffUntil) {
+      final remSec = ((backoffUntil - nowMs) / 1000).ceil();
+      return SyncResult(snapshot: await loadCachedSnapshot(), notModified: true, retryAfterSec: remSec);
+    }
+
     final clean = baseUrl.trim().replaceAll(RegExp(r'/+$'), '');
     final uri = Uri.parse('$clean/v1/quotas');
+    final cachedEtag = force ? null : prefs.getString(_kCacheEtag);
     final resp = await http.get(
       uri,
       headers: {
         'Accept': 'application/json',
         if (readToken.trim().isNotEmpty) 'Authorization': 'Bearer ${readToken.trim()}',
+        if (cachedEtag != null && cachedEtag.isNotEmpty) 'If-None-Match': cachedEtag,
       },
     ).timeout(const Duration(seconds: 15));
+
+    if (resp.statusCode == 304) {
+      await prefs.setInt(_kCacheAtMs, nowMs);
+      return SyncResult(snapshot: await loadCachedSnapshot(), notModified: true);
+    }
+
+    if (resp.statusCode == 429) {
+      final raHeader = resp.headers['retry-after'];
+      final retrySec = (int.tryParse(raHeader ?? '') ?? 900).clamp(60, 7200);
+      await prefs.setInt(_kBackoffUntilMs, nowMs + retrySec * 1000);
+      throw Exception('Limite temporario (HTTP 429). Tentando novamente em ${(retrySec / 60).round()} min.');
+    }
+
     if (resp.statusCode != 200) {
       throw Exception('HTTP ${resp.statusCode} ao consultar Cloudflare Sync.');
     }
+
     final data = jsonDecode(resp.body) as Map<String, dynamic>;
-    final prefs = await SharedPreferences.getInstance();
+    final newEtag = resp.headers['etag'];
     await prefs.setString(_kCacheJson, resp.body);
-    return QuotaSnapshot.fromJson(data);
+    await prefs.setInt(_kCacheAtMs, nowMs);
+    await prefs.setInt(_kBackoffUntilMs, 0);
+    if (newEtag != null && newEtag.isNotEmpty) {
+      await prefs.setString(_kCacheEtag, newEtag);
+    }
+    return SyncResult(snapshot: QuotaSnapshot.fromJson(data));
   }
 
   Future<String> fetchRemoteVaultEnvelope(String baseUrl, String readToken) async {

@@ -204,10 +204,12 @@ class QuotaCollector:
             settings = self.store.get_settings()
             if settings.get("sync_enabled") and settings.get("sync_url") and settings.get("sync_write_token"):
                 try:
-                    sync_client.push_quotas(
+                    sync_client.push_quotas_if_needed(
                         str(settings["sync_url"]),
                         str(settings["sync_write_token"]),
                         payload,
+                        min_interval_sec=int(settings.get("sync_min_interval_sec", constants.DEFAULT_SYNC_MIN_INTERVAL_SEC)),
+                        heartbeat_sec=int(settings.get("sync_heartbeat_sec", constants.DEFAULT_SYNC_HEARTBEAT_SEC)),
                     )
                 except sync_client.SyncError as exc:
                     logger.warning("Push Cloudflare ignorado: %s", exc)

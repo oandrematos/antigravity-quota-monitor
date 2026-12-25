@@ -520,6 +520,81 @@ class TestV12CodexVaultAndMeta(unittest.TestCase):
             vis = codex._load_codex_visible_models(p)
             self.assertEqual([x["display_name"] for x in vis], ["GPT-6.3 Astra", "GPT-6 Luna"])
 
+    def test_sync_canonical_hash_ignores_timestamps_and_skips_unchanged(self):
+        from ag_quota import sync_client
+
+        base = {
+            "generated_at": "2026-12-25T10:00:00Z",
+            "last_refresh_at": "2026-12-25T10:00:00Z",
+            "refresh_interval_sec": 120,
+            "accounts": [
+                {
+                    "email": "b@example.com",
+                    "last_attempt_at": "2026-12-25T10:00:00Z",
+                    "last_fetched_at": "2026-12-25T10:00:00Z",
+                    "groups": {"gemini": {"window_5h": {"remaining_pct": 80.0}}},
+                },
+                {
+                    "email": "a@example.com",
+                    "last_attempt_at": "2026-12-25T10:00:00Z",
+                    "groups": {"gemini": {"window_5h": {"remaining_pct": 95.0}}},
+                },
+            ],
+        }
+        same_but_newer_ts = {
+            "generated_at": "2026-12-25T10:02:00Z",
+            "last_refresh_at": "2026-12-25T10:02:00Z",
+            "refresh_interval_sec": 300,
+            "accounts": [
+                {
+                    "email": "a@example.com",
+                    "last_attempt_at": "2026-12-25T10:02:00Z",
+                    "groups": {"gemini": {"window_5h": {"remaining_pct": 95.0}}},
+                },
+                {
+                    "email": "b@example.com",
+                    "last_attempt_at": "2026-12-25T10:02:00Z",
+                    "last_fetched_at": "2026-12-25T10:02:00Z",
+                    "groups": {"gemini": {"window_5h": {"remaining_pct": 80.0}}},
+                },
+            ],
+        }
+        changed = {
+            **same_but_newer_ts,
+            "accounts": [
+                same_but_newer_ts["accounts"][0],
+                {
+                    "email": "b@example.com",
+                    "groups": {"gemini": {"window_5h": {"remaining_pct": 79.0}}},
+                },
+            ],
+        }
+        h1 = sync_client.compute_quotas_hash(base)
+        h2 = sync_client.compute_quotas_hash(same_but_newer_ts)
+        h3 = sync_client.compute_quotas_hash(changed)
+        self.assertEqual(h1, h2)
+        self.assertNotEqual(h1, h3)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            state_path = Path(tmp) / "sync_state.json"
+            with mock.patch.object(sync_client, "_sync_state_file", return_value=state_path):
+                with mock.patch.object(sync_client, "push_quotas", return_value={"ok": True}) as mpush:
+                    sync_client._save_state({"last_hash": h1, "last_push_ts": 1000.0, "backoff_until": 0.0})
+                    r_skip = sync_client.push_quotas_if_needed("https://example.com", "tok", same_but_newer_ts, min_interval_sec=300, heartbeat_sec=3600)
+                    self.assertTrue(r_skip.get("skipped"))
+                    mpush.assert_not_called()
+
+                    # Mudanca dentro do intervalo minimo ainda aguarda
+                    r_min = sync_client.push_quotas_if_needed("https://example.com", "tok", changed, min_interval_sec=300, heartbeat_sec=3600)
+                    self.assertEqual(r_min.get("reason"), "min_interval")
+                    mpush.assert_not_called()
+
+                    # Mudanca apos intervalo minimo envia
+                    sync_client._save_state({"last_hash": h1, "last_push_ts": 1000.0, "backoff_until": 0.0})
+                    r_send = sync_client.push_quotas_if_needed("https://example.com", "tok", changed, min_interval_sec=300, heartbeat_sec=3600)
+                    self.assertTrue(r_send.get("ok"))
+                    mpush.assert_called_once()
+
 
 if __name__ == "__main__":
     unittest.main()
