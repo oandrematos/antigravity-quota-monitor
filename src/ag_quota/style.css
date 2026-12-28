@@ -237,6 +237,13 @@ button.ag-nav-btn-active {
     border-color: rgba(244, 63, 94, 0.38);
 }
 
+.ag-reset-box {
+    background-color: @ag_bg_root;
+    border: 1px solid @ag_border_soft;
+    border-radius: 8px;
+    padding: 6px 10px;
+}
+
 .ag-detail-pane {
     background-color: @ag_bg_sidebar;
     border-left: 1px solid @ag_border_soft;

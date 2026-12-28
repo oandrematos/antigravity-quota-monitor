@@ -408,6 +408,13 @@ button.ag-nav-btn-active {{
     border-color: {hex_to_rgba_css(crit, 0.42)};
 }}
 
+.ag-reset-box {{
+    background-color: {bg_root};
+    border: 1px solid {border_soft};
+    border-radius: 8px;
+    padding: 6px 10px;
+}}
+
 .ag-detail-pane {{
     background-color: {bg_sidebar};
     border-left: 1px solid {border_soft};

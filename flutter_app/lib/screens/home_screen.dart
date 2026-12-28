@@ -942,32 +942,38 @@ class _HomeScreenState extends State<HomeScreen> {
                 child: RefreshIndicator(
                   color: p.ring,
                   onRefresh: widget.onRefresh,
-                  child: LayoutBuilder(
-                    builder: (ctx, constraints) {
-                      final cols = constraints.maxWidth >= 1080
-                          ? 3
-                          : (constraints.maxWidth >= 700 ? 2 : 1);
-                      if (cols == 1) {
-                        return ListView.separated(
-                          padding: const EdgeInsets.fromLTRB(14, 0, 14, 24),
-                          itemCount: list.length,
-                          separatorBuilder: (_, __) =>
-                              const SizedBox(height: 10),
-                          itemBuilder: (_, i) => _buildAccountCard(list[i], p),
-                        );
-                      }
-                      return GridView.builder(
-                        padding: const EdgeInsets.fromLTRB(14, 0, 14, 24),
-                        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: cols,
-                          crossAxisSpacing: 12,
-                          mainAxisSpacing: 12,
-                          mainAxisExtent: 174,
-                        ),
-                        itemCount: list.length,
-                        itemBuilder: (_, i) => _buildAccountCard(list[i], p),
-                      );
-                    },
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 1580),
+                      child: LayoutBuilder(
+                        builder: (ctx, constraints) {
+                          final w = constraints.maxWidth;
+                          final cols = w >= 1460
+                              ? 4
+                              : (w >= 1060 ? 3 : (w >= 700 ? 2 : 1));
+                          if (cols == 1) {
+                            return ListView.separated(
+                              padding: const EdgeInsets.fromLTRB(14, 0, 14, 24),
+                              itemCount: list.length,
+                              separatorBuilder: (_, __) =>
+                                  const SizedBox(height: 10),
+                              itemBuilder: (_, i) => _buildAccountCard(list[i], p),
+                            );
+                          }
+                          return GridView.builder(
+                            padding: const EdgeInsets.fromLTRB(14, 0, 14, 24),
+                            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                              crossAxisCount: cols,
+                              crossAxisSpacing: 12,
+                              mainAxisSpacing: 12,
+                              mainAxisExtent: 174,
+                            ),
+                            itemCount: list.length,
+                            itemBuilder: (_, i) => _buildAccountCard(list[i], p),
+                          );
+                        },
+                      ),
+                    ),
                   ),
                 ),
               ),

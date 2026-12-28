@@ -865,6 +865,10 @@ class MainDashboardWindow(Gtk.Window):
         self._style_search = ""
         self._style_summary_lbl: Optional[Gtk.Label] = None
         self._style_search_entry: Optional[Gtk.SearchEntry] = None
+        self._last_margins: Dict[str, int] = {}
+        self._accounts_main: Optional[Gtk.Box] = None
+        self._settings_wrap: Optional[Gtk.Box] = None
+        self._about_wrap: Optional[Gtk.Box] = None
 
         w = max(760, int(self._settings.get("window_width", 1040)))
         h = max(520, int(self._settings.get("window_height", 700)))
@@ -915,25 +919,42 @@ class MainDashboardWindow(Gtk.Window):
                 self._render_detail_pane()
         return True
 
+    _MAX_ACCOUNTS_WIDTH = 1580
+    _MAX_FORM_WIDTH = 940
+
     def _compute_cols(self) -> int:
         alloc = self._accounts_scroll.get_allocation()
         width = alloc.width if alloc.width > 100 else 800
         if self._settings.get("window_chart_style") == "table":
             return 1
-        if width >= 1080:
-            return 3
-        if width >= 720:
-            return 2
-        return 1
+        # Evita cards gigantes e esticados em monitores ultrawide / maximizados.
+        return max(1, min(4, (width + 10) // 370))
+
+    def _apply_centered_margin(self, key: str, widget: Optional[Gtk.Widget], pane_width: int, max_width: int) -> None:
+        if widget is None or pane_width < 200:
+            return
+        extra = max(0, (pane_width - max_width) // 2)
+        if abs(extra - self._last_margins.get(key, -1)) >= 2:
+            self._last_margins[key] = extra
+            widget.set_margin_start(extra)
+            widget.set_margin_end(extra)
+
+    def _update_responsive_layout(self) -> None:
+        stack_w = self._stack.get_allocation().width
+        if stack_w > 200:
+            detail_w = self._detail_pane.get_allocation().width if self._detail_pane.get_visible() else 0
+            self._apply_centered_margin("accounts", self._accounts_main, stack_w - detail_w, self._MAX_ACCOUNTS_WIDTH)
+            self._apply_centered_margin("settings", self._settings_wrap, stack_w, self._MAX_FORM_WIDTH)
+            self._apply_centered_margin("about", self._about_wrap, stack_w, self._MAX_FORM_WIDTH)
+        if self._active_page == "accounts" and self._payload:
+            cols = self._compute_cols()
+            if cols != self._last_cols:
+                self._last_cols = cols
+                self._flow_box.set_min_children_per_line(cols)
+                self._flow_box.set_max_children_per_line(cols)
 
     def _on_size_allocate(self, _w: Gtk.Widget, _alloc: Gdk.Rectangle) -> None:
-        if self._active_page != "accounts" or not self._payload:
-            return
-        cols = self._compute_cols()
-        if cols != self._last_cols:
-            self._last_cols = cols
-            self._flow_box.set_min_children_per_line(cols)
-            self._flow_box.set_max_children_per_line(cols)
+        self._update_responsive_layout()
 
     def _build_ui(self) -> None:
         root = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
@@ -999,8 +1020,11 @@ class MainDashboardWindow(Gtk.Window):
     def _build_accounts_page(self) -> Gtk.Widget:
         wrapper = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
 
+        pane_bg = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+        pane_bg.get_style_context().add_class("ag-main-pane")
         main = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
-        main.get_style_context().add_class("ag-main-pane")
+        self._accounts_main = main
+        pane_bg.pack_start(main, True, True, 0)
 
         header = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         header.set_margin_bottom(10)
@@ -1106,11 +1130,11 @@ class MainDashboardWindow(Gtk.Window):
         self._flow_box.set_selection_mode(Gtk.SelectionMode.NONE)
         self._flow_box.set_column_spacing(10)
         self._flow_box.set_row_spacing(10)
-        self._flow_box.set_homogeneous(False)
+        self._flow_box.set_homogeneous(True)
         self._accounts_scroll.add(self._flow_box)
         main.pack_start(self._accounts_scroll, True, True, 0)
 
-        wrapper.pack_start(main, True, True, 0)
+        wrapper.pack_start(pane_bg, True, True, 0)
 
         self._detail_pane = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         self._detail_pane.set_size_request(300, -1)
@@ -1216,8 +1240,11 @@ class MainDashboardWindow(Gtk.Window):
     def _build_settings_page(self) -> Gtk.Widget:
         scroll = Gtk.ScrolledWindow()
         scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        pane_bg = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+        pane_bg.get_style_context().add_class("ag-main-pane")
         wrap = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
-        wrap.get_style_context().add_class("ag-main-pane")
+        self._settings_wrap = wrap
+        pane_bg.pack_start(wrap, True, True, 0)
 
         title = Gtk.Label(label="Configuracoes", xalign=0)
         title.get_style_context().add_class("ag-page-title")
@@ -1419,12 +1446,15 @@ class MainDashboardWindow(Gtk.Window):
         wrap.pack_start(card_vault, False, False, 0)
 
         self._sync_style_visibility()
-        scroll.add(wrap)
+        scroll.add(pane_bg)
         return scroll
 
     def _build_about_page(self) -> Gtk.Widget:
+        pane_bg = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+        pane_bg.get_style_context().add_class("ag-main-pane")
         wrap = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
-        wrap.get_style_context().add_class("ag-main-pane")
+        self._about_wrap = wrap
+        pane_bg.pack_start(wrap, True, True, 0)
 
         title = Gtk.Label(label="Sobre e Atualizacoes", xalign=0)
         title.get_style_context().add_class("ag-page-title")
@@ -1486,7 +1516,7 @@ class MainDashboardWindow(Gtk.Window):
         b_quit.set_halign(Gtk.Align.START)
         b_quit.connect("clicked", lambda _b: self.on_quit())
         wrap.pack_start(b_quit, False, False, 6)
-        return wrap
+        return pane_bg
 
     def show_page(self, page: str) -> None:
         self._active_page = page
@@ -1919,6 +1949,8 @@ class MainDashboardWindow(Gtk.Window):
         card.pack_start(top, False, False, 0)
 
         if groups:
+            grid_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+            grid_box.set_homogeneous(True)
             if is_codex:
                 cx_col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
                 cxt = Gtk.Label(label="CHATGPT / CODEX", xalign=0)
@@ -1926,9 +1958,28 @@ class MainDashboardWindow(Gtk.Window):
                 cx_col.pack_start(cxt, False, False, 0)
                 cx_m = _extract_group_metrics(groups.get("codex") or {}, show_argon=False, compact=False)
                 cx_col.pack_start(charts.build_group_widget(style, cx_m, compact=False), False, False, 0)
-                card.pack_start(cx_col, False, False, 0)
+                grid_box.pack_start(cx_col, True, True, 0)
+
+                rst_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+                rst_box.get_style_context().add_class("ag-reset-box")
+                rst_box.set_valign(Gtk.Align.CENTER)
+                rt_title = Gtk.Label(label="PROXIMO RESET", xalign=0)
+                rt_title.get_style_context().add_class("ag-group-title")
+                rst_box.pack_start(rt_title, False, False, 0)
+                cdx_g = groups.get("codex") or {}
+                for slot_key, slot_lbl in (("window_5h", "5h"), ("window_weekly", "Sem")):
+                    w = cdx_g.get(slot_key)
+                    rtxt = format_reset_short(w.get("reset_time")) if isinstance(w, dict) else ""
+                    rr = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+                    rl = Gtk.Label(label=slot_lbl, xalign=0)
+                    rl.get_style_context().add_class("ag-muted")
+                    rv = Gtk.Label(label=rtxt or "N/D", xalign=1)
+                    rv.get_style_context().add_class("ag-compact-sub")
+                    rr.pack_start(rl, True, True, 0)
+                    rr.pack_end(rv, False, False, 0)
+                    rst_box.pack_start(rr, False, False, 0)
+                grid_box.pack_start(rst_box, True, True, 0)
             else:
-                grid_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
                 gem_col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
                 gt = Gtk.Label(label="GEMINI", xalign=0)
                 gt.get_style_context().add_class("ag-group-title")
@@ -1944,7 +1995,7 @@ class MainDashboardWindow(Gtk.Window):
                 c3p_m = _extract_group_metrics(groups.get("claude_gpt") or {}, show_argon=False, compact=False)
                 c3p_col.pack_start(charts.build_group_widget(style, c3p_m, compact=False), False, False, 0)
                 grid_box.pack_start(c3p_col, True, True, 0)
-                card.pack_start(grid_box, False, False, 0)
+            card.pack_start(grid_box, False, False, 0)
         elif acc.get("error_message"):
             er = Gtk.Label(label=str(acc["error_message"]), xalign=0)
             er.get_style_context().add_class("ag-subtitle")

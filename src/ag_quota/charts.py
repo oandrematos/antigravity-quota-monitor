@@ -388,7 +388,10 @@ class HorizontalBarRowWidget(Gtk.DrawingArea):
         else:
             _draw_left_text(cr, 0.0, 7.0, self.label, 10.2, _COLOR_TEXT_SEC)
             if self.reset_short:
-                _draw_centered_text(cr, w * 0.56, 7.0, self.reset_short, 9.5, _COLOR_TEXT_MUTED)
+                cr.select_font_face("Ubuntu", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_NORMAL)
+                cr.set_font_size(10.2)
+                lw = cr.text_extents(self.label).x_advance
+                _draw_left_text(cr, lw + 6.0, 7.0, f"· {self.reset_short}", 9.2, _COLOR_TEXT_MUTED)
             _draw_right_text(cr, w, 7.0, fmt_pct(self.pct), 10.5, _COLOR_TEXT_MAIN if self.pct is not None else _COLOR_TEXT_MUTED, bold=True)
             _rounded_rect(cr, 0.0, 16.0, w, 7.0, 3.5)
             _set_track_source(cr)
@@ -433,7 +436,10 @@ class SegmentedBarRowWidget(Gtk.DrawingArea):
         else:
             _draw_left_text(cr, 0.0, 7.0, self.label, 10.2, _COLOR_TEXT_SEC)
             if self.reset_short:
-                _draw_centered_text(cr, w * 0.56, 7.0, self.reset_short, 9.5, _COLOR_TEXT_MUTED)
+                cr.select_font_face("Ubuntu", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_NORMAL)
+                cr.set_font_size(10.2)
+                lw = cr.text_extents(self.label).x_advance
+                _draw_left_text(cr, lw + 6.0, 7.0, f"· {self.reset_short}", 9.2, _COLOR_TEXT_MUTED)
             _draw_right_text(cr, w, 7.0, fmt_pct(self.pct), 10.5, _COLOR_TEXT_MAIN if self.pct is not None else _COLOR_TEXT_MUTED, bold=True)
             seg_w, seg_h, seg_y = (w - gap * (segs - 1)) / segs, 9.0, 15.0
             for idx in range(segs):
@@ -547,7 +553,10 @@ class CustomRowBarWidget(Gtk.DrawingArea):
         else:
             _draw_left_text(cr, 0.0, 6.5, self.label, 10.0, _COLOR_TEXT_SEC)
             if self.reset_short:
-                _draw_centered_text(cr, w * 0.56, 6.5, self.reset_short, 9.2, _COLOR_TEXT_MUTED)
+                cr.select_font_face("Ubuntu", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_NORMAL)
+                cr.set_font_size(10.0)
+                lw = cr.text_extents(self.label).x_advance
+                _draw_left_text(cr, lw + 6.0, 6.5, f"· {self.reset_short}", 9.0, _COLOR_TEXT_MUTED)
             _draw_right_text(cr, w, 6.5, fmt_pct(self.pct), 10.2, _COLOR_TEXT_MAIN if self.pct is not None else _COLOR_TEXT_MUTED, bold=True)
             self._draw_fn(cr, 0.0, 14.0, w, max(9.0, h - 16.0), self.pct)
         return False
