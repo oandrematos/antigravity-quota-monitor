@@ -1,4 +1,5 @@
 import 'package:ag_quota_monitor/models/quota_models.dart';
+import 'package:ag_quota_monitor/services/ota_service.dart';
 import 'package:ag_quota_monitor/theme/ag_themes.dart';
 import 'package:ag_quota_monitor/widgets/quota_charts.dart';
 import 'package:flutter/material.dart';
@@ -94,5 +95,25 @@ void main() {
     );
     await tester.pump();
     expect(tester.takeException(), isNull);
+  });
+
+  test('AppReleaseMeta roundtrips Cloudflare OTA metadata', () {
+    final raw = {
+      'version': '1.6.0',
+      'version_code': 8,
+      'release_id': 'abcdef123456',
+      'abi': 'universal',
+      'size': 52000000,
+      'sha256': ''.padRight(64, 'a'),
+      'chunks': 7,
+      'chunk_size': 8388608,
+      'notes': 'OTA Android protegida via Worker',
+      'published_at': '2026-12-28T02:00:00Z',
+    };
+    final meta = AppReleaseMeta.fromJson(raw);
+    expect(meta.version, '1.6.0');
+    expect(meta.versionCode, 8);
+    expect(meta.chunks, 7);
+    expect(meta.toJson()['release_id'], 'abcdef123456');
   });
 }

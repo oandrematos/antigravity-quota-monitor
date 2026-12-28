@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../models/quota_models.dart';
+import '../services/ota_service.dart';
 import '../services/sync_service.dart';
 import '../theme/ag_themes.dart';
 import '../widgets/quota_charts.dart';
@@ -9,21 +10,25 @@ import 'settings_screen.dart';
 class HomeScreen extends StatefulWidget {
   final SyncConfig config;
   final QuotaSnapshot? snapshot;
+  final AppReleaseMeta? availableUpdate;
   final bool loading;
   final String? error;
   final AgPalette palette;
   final Future<void> Function() onRefresh;
   final Future<void> Function(SyncConfig) onSaveConfig;
+  final void Function(AppReleaseMeta?)? onUpdateAvailable;
 
   const HomeScreen({
     super.key,
     required this.config,
     required this.snapshot,
+    this.availableUpdate,
     required this.loading,
     required this.error,
     required this.palette,
     required this.onRefresh,
     required this.onSaveConfig,
+    this.onUpdateAvailable,
   });
 
   @override
@@ -289,7 +294,9 @@ class _HomeScreenState extends State<HomeScreen> {
         builder: (_) => SettingsScreen(
           config: widget.config,
           palette: widget.palette,
+          initialUpdate: widget.availableUpdate,
           onSave: widget.onSaveConfig,
+          onUpdateAvailable: widget.onUpdateAvailable,
         ),
       ),
     );
@@ -774,6 +781,40 @@ class _HomeScreenState extends State<HomeScreen> {
                 ],
               ),
             ),
+
+            // Banner de atualizacao OTA disponivel
+            if (widget.availableUpdate != null)
+              InkWell(
+                onTap: _openSettings,
+                child: Container(
+                  width: double.infinity,
+                  margin: const EdgeInsets.fromLTRB(14, 10, 14, 0),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                  decoration: BoxDecoration(
+                    color: p.ok.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: p.ok.withValues(alpha: 0.4)),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(Icons.system_update_rounded, size: 18, color: p.ok),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Nova versao v${widget.availableUpdate!.version} disponivel · Toque para atualizar',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: p.fg,
+                          ),
+                        ),
+                      ),
+                      Icon(Icons.chevron_right_rounded, size: 18, color: p.ok),
+                    ],
+                  ),
+                ),
+              ),
 
             // Banner de erro semantico
             if (widget.error != null)

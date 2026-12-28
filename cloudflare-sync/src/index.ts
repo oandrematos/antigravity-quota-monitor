@@ -11,8 +11,13 @@ interface QuotaMeta {
 
 const KEY_QUOTAS = "quotas:latest";
 const KEY_VAULT = "vault:latest";
+const KEY_APP_META = "apk:meta";
 const MAX_QUOTAS_BYTES = 512 * 1024; // 512 KB
 const MAX_VAULT_BYTES = 1024 * 1024; // 1 MB
+const MAX_APK_CHUNK_BYTES = 10 * 1024 * 1024; // 10 MB per KV chunk (well under 25 MB limit)
+const MAX_APK_CHUNKS = 32;
+const RELEASE_ID_RE = /^[a-f0-9]{12,64}$/;
+const SHA256_RE = /^[a-f0-9]{64}$/;
 const MEM_CACHE_TTL_MS = 60_000; // 60s in-memory cache per isolate
 const KV_READ_CACHE_TTL_SEC = 60; // 60s edge cache on KV reads
 
@@ -37,6 +42,14 @@ const VOLATILE_KEYS = new Set([
 let cachedQuotasRaw: string | null = null;
 let cachedQuotasHash: string | null = null;
 let cachedQuotasAt = 0;
+
+let cachedAppMetaRaw: string | null = null;
+let cachedAppMetaHash: string | null = null;
+let cachedAppMetaAt = 0;
+
+function apkChunkKey(releaseId: string, index: number): string {
+  return `apk:blob:${releaseId}:${index}`;
+}
 
 function corsHeaders(extra: Record<string, string> = {}): Record<string, string> {
   return {
@@ -154,7 +167,7 @@ function etagMatches(req: Request, etag: string): boolean {
 }
 
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     if (request.method === "OPTIONS") {
       return new Response(null, { status: 204, headers: corsHeaders() });
     }
@@ -163,7 +176,7 @@ export default {
     const path = url.pathname.replace(/\/+$/, "") || "/";
 
     if (path === "/health" && request.method === "GET") {
-      return jsonResponse({ ok: true, service: "antigravity-quota-sync", version: 2 });
+      return jsonResponse({ ok: true, service: "antigravity-quota-sync", version: 3 });
     }
 
     if (path === "/v1/quotas") {
@@ -384,6 +397,215 @@ export default {
           metadata: { contentHash: vaultHash, syncedAt: new Date().toISOString() },
         });
         return jsonResponse({ ok: true, skipped: false, bytes: text.length });
+      }
+      return jsonResponse({ error: "method_not_allowed" }, 405);
+    }
+
+    if (path === "/v1/app/latest" && request.method === "GET") {
+      if (!isReadAuthorized(request, env)) {
+        return jsonResponse({ error: "unauthorized" }, 401);
+      }
+      const now = Date.now();
+      let raw = cachedAppMetaRaw;
+      let contentHash = cachedAppMetaHash;
+      if (!raw || now - cachedAppMetaAt > MEM_CACHE_TTL_MS) {
+        try {
+          const res = await env.QUOTA_SYNC_KV.getWithMetadata<QuotaMeta>(KEY_APP_META, {
+            type: "text",
+            cacheTtl: KV_READ_CACHE_TTL_SEC,
+          });
+          if (!res.value) {
+            return jsonResponse({ error: "not_found" }, 404);
+          }
+          raw = res.value;
+          contentHash = res.metadata?.contentHash || (await sha256Hex(raw));
+          cachedAppMetaRaw = raw;
+          cachedAppMetaHash = contentHash;
+          cachedAppMetaAt = now;
+        } catch (err) {
+          if (isQuotaLimitError(err)) {
+            if (cachedAppMetaRaw) {
+              return new Response(cachedAppMetaRaw, {
+                status: 200,
+                headers: {
+                  "Content-Type": "application/json; charset=utf-8",
+                  "Cache-Control": "private, max-age=300",
+                  ...(cachedAppMetaHash ? { ETag: `"${cachedAppMetaHash.slice(0, 24)}"` } : {}),
+                  ...corsHeaders(),
+                },
+              });
+            }
+            return jsonResponse({ error: "kv_rate_limited" }, 429, { "Retry-After": "3600" });
+          }
+          throw err;
+        }
+      }
+      const etag = contentHash ? `"${contentHash.slice(0, 24)}"` : undefined;
+      if (etag && etagMatches(request, etag)) {
+        return new Response(null, {
+          status: 304,
+          headers: {
+            ETag: etag,
+            "Cache-Control": "private, max-age=60",
+            ...corsHeaders(),
+          },
+        });
+      }
+      return new Response(raw, {
+        status: 200,
+        headers: {
+          "Content-Type": "application/json; charset=utf-8",
+          "Cache-Control": "private, max-age=60",
+          ...(etag ? { ETag: etag } : {}),
+          ...corsHeaders(),
+        },
+      });
+    }
+
+    if (path === "/v1/app/apk/meta" && request.method === "PUT") {
+      if (!isWriteAuthorized(request, env)) {
+        return jsonResponse({ error: "unauthorized" }, 401);
+      }
+      let parsed: Record<string, unknown>;
+      try {
+        parsed = (await request.json()) as Record<string, unknown>;
+      } catch {
+        return jsonResponse({ error: "invalid_json" }, 400);
+      }
+      const version = String(parsed.version || "").trim();
+      const versionCode = Number(parsed.version_code);
+      const releaseId = String(parsed.release_id || "").trim().toLowerCase();
+      const size = Number(parsed.size);
+      const sha256 = String(parsed.sha256 || "").trim().toLowerCase();
+      const chunks = Number(parsed.chunks);
+      const chunkSize = Number(parsed.chunk_size);
+      const abi = String(parsed.abi || "universal").trim().slice(0, 32);
+      const notes = String(parsed.notes || "").trim().slice(0, 2000);
+
+      if (
+        !version ||
+        !Number.isInteger(versionCode) ||
+        versionCode < 1 ||
+        !RELEASE_ID_RE.test(releaseId) ||
+        !SHA256_RE.test(sha256) ||
+        !Number.isInteger(size) ||
+        size < 1024 ||
+        !Number.isInteger(chunks) ||
+        chunks < 1 ||
+        chunks > MAX_APK_CHUNKS ||
+        !Number.isInteger(chunkSize) ||
+        chunkSize < 1024 ||
+        chunkSize > MAX_APK_CHUNK_BYTES
+      ) {
+        return jsonResponse({ error: "invalid_app_meta" }, 400);
+      }
+
+      let prevReleaseId: string | null = null;
+      let prevChunks = 0;
+      try {
+        const prevRaw = await env.QUOTA_SYNC_KV.get(KEY_APP_META, { type: "text" });
+        if (prevRaw) {
+          const prev = JSON.parse(prevRaw) as Record<string, unknown>;
+          const pr = String(prev.release_id || "").toLowerCase();
+          if (RELEASE_ID_RE.test(pr) && pr !== releaseId) {
+            prevReleaseId = pr;
+            prevChunks = Math.min(MAX_APK_CHUNKS, Math.max(0, Number(prev.chunks) || 0));
+          }
+        }
+      } catch {
+        // Ignore previous meta parsing failures.
+      }
+
+      const publishedAt = new Date().toISOString();
+      const metaObj = {
+        version,
+        version_code: versionCode,
+        release_id: releaseId,
+        abi,
+        size,
+        sha256,
+        chunks,
+        chunk_size: chunkSize,
+        notes,
+        published_at: publishedAt,
+        content_type: "application/vnd.android.package-archive",
+      };
+      const metaRaw = JSON.stringify(metaObj);
+      const contentHash = await sha256Hex(metaRaw);
+      await env.QUOTA_SYNC_KV.put(KEY_APP_META, metaRaw, {
+        metadata: { contentHash, syncedAt: publishedAt },
+      });
+      cachedAppMetaRaw = metaRaw;
+      cachedAppMetaHash = contentHash;
+      cachedAppMetaAt = Date.now();
+
+      if (prevReleaseId && prevChunks > 0) {
+        const cleanupRel = prevReleaseId;
+        const cleanupCnt = prevChunks;
+        ctx.waitUntil(
+          Promise.allSettled(
+            Array.from({ length: cleanupCnt }, (_, i) =>
+              env.QUOTA_SYNC_KV.delete(apkChunkKey(cleanupRel, i))
+            )
+          )
+        );
+      }
+
+      return jsonResponse({ ok: true, ...metaObj }, 200, {
+        ETag: `"${contentHash.slice(0, 24)}"`,
+      });
+    }
+
+    const chunkMatch = path.match(/^\/v1\/app\/apk\/chunk\/(\d+)$/);
+    if (chunkMatch) {
+      const idx = Number(chunkMatch[1]);
+      const releaseId = String(url.searchParams.get("release") || "").trim().toLowerCase();
+      if (!Number.isInteger(idx) || idx < 0 || idx >= MAX_APK_CHUNKS || !RELEASE_ID_RE.test(releaseId)) {
+        return jsonResponse({ error: "invalid_chunk_params" }, 400);
+      }
+      const key = apkChunkKey(releaseId, idx);
+
+      if (request.method === "PUT") {
+        if (!isWriteAuthorized(request, env)) {
+          return jsonResponse({ error: "unauthorized" }, 401);
+        }
+        const buf = await request.arrayBuffer();
+        if (buf.byteLength === 0 || buf.byteLength > MAX_APK_CHUNK_BYTES) {
+          return jsonResponse({ error: "invalid_chunk_size" }, 413);
+        }
+        await env.QUOTA_SYNC_KV.put(key, buf, {
+          metadata: { releaseId, index: idx, size: buf.byteLength },
+        });
+        return jsonResponse({ ok: true, release_id: releaseId, index: idx, bytes: buf.byteLength });
+      }
+
+      if (request.method === "GET") {
+        if (!isReadAuthorized(request, env)) {
+          return jsonResponse({ error: "unauthorized" }, 401);
+        }
+        try {
+          const data = await env.QUOTA_SYNC_KV.get(key, {
+            type: "arrayBuffer",
+            cacheTtl: 3600,
+          });
+          if (!data) {
+            return jsonResponse({ error: "chunk_not_found" }, 404);
+          }
+          return new Response(data, {
+            status: 200,
+            headers: {
+              "Content-Type": "application/octet-stream",
+              "Content-Length": String(data.byteLength),
+              "Cache-Control": "private, max-age=86400",
+              ...corsHeaders(),
+            },
+          });
+        } catch (err) {
+          if (isQuotaLimitError(err)) {
+            return jsonResponse({ error: "kv_rate_limited" }, 429, { "Retry-After": "3600" });
+          }
+          throw err;
+        }
       }
       return jsonResponse({ error: "method_not_allowed" }, 405);
     }

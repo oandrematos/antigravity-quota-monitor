@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'models/quota_models.dart';
 import 'screens/home_screen.dart';
+import 'services/ota_service.dart';
 import 'services/sync_service.dart';
 import 'theme/ag_themes.dart';
 
@@ -20,6 +21,7 @@ class _AgQuotaAppState extends State<AgQuotaApp> with WidgetsBindingObserver {
   final SyncService _sync = SyncService();
   SyncConfig _cfg = const SyncConfig();
   QuotaSnapshot? _snapshot;
+  AppReleaseMeta? _availableUpdate;
   bool _loading = false;
   String? _error;
   Timer? _timer;
@@ -64,6 +66,20 @@ class _AgQuotaAppState extends State<AgQuotaApp> with WidgetsBindingObserver {
     _resetTimer();
     if (cfg.url.isNotEmpty) {
       await _refreshIfStale();
+      unawaited(_checkOtaSilently(cfg));
+    }
+  }
+
+  Future<void> _checkOtaSilently(SyncConfig cfg) async {
+    if (!OtaService.isAndroid || cfg.url.isEmpty) return;
+    try {
+      final res = await OtaService.checkForUpdate(cfg.url, cfg.readToken, force: false);
+      if (!mounted) return;
+      if (res.hasUpdate && res.latest != null) {
+        setState(() => _availableUpdate = res.latest);
+      }
+    } catch (_) {
+      // Silencioso no boot: erros aparecem se o usuario tocar em Verificar.
     }
   }
 
@@ -151,11 +167,15 @@ class _AgQuotaAppState extends State<AgQuotaApp> with WidgetsBindingObserver {
           return HomeScreen(
             config: _cfg,
             snapshot: _snapshot,
+            availableUpdate: _availableUpdate,
             loading: _loading,
             error: _error,
             palette: pal,
             onRefresh: () => _refresh(force: true),
             onSaveConfig: _saveConfig,
+            onUpdateAvailable: (meta) {
+              if (mounted) setState(() => _availableUpdate = meta);
+            },
           );
         },
       ),
