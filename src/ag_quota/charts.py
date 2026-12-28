@@ -1725,6 +1725,20 @@ _ROW_RENDERERS: Dict[str, _RowDrawFn] = {
 }
 
 
+def _register_waves() -> None:
+    import sys
+    from . import charts_w1, charts_w2, charts_w3
+
+    mod = sys.modules[__name__]
+    for wave_mod in (charts_w1, charts_w2, charts_w3):
+        s_map, r_map = wave_mod._make_renderers(mod)
+        _SIDE_RENDERERS.update(s_map)
+        _ROW_RENDERERS.update(r_map)
+
+
+_register_waves()
+
+
 def is_stacked_style(style: str) -> bool:
     return style in constants.STACK_CHART_STYLES
 

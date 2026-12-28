@@ -33,6 +33,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   late TextEditingController _styleSearchCtrl;
   late SyncConfig _draft;
   String _styleCategory = 'all';
+  String _styleLayout = 'all'; // 'all' | 'side' | 'row'
   String _styleQuery = '';
   String? _vaultStatus;
   bool _vaultOk = false;
@@ -161,17 +162,69 @@ class _SettingsScreenState extends State<SettingsScreen> {
     super.dispose();
   }
 
+  static String _norm(String s) {
+    return s
+        .toLowerCase()
+        .replaceAll(RegExp(r'[áàâãä]'), 'a')
+        .replaceAll(RegExp(r'[éèêë]'), 'e')
+        .replaceAll(RegExp(r'[íìîï]'), 'i')
+        .replaceAll(RegExp(r'[óòôõö]'), 'o')
+        .replaceAll(RegExp(r'[úùûü]'), 'u')
+        .replaceAll('ç', 'c');
+  }
+
   List<(String, String, String)> _filteredStyles() {
+    final q = _norm(_styleQuery);
+    final favs = _draft.favoriteStyles.toSet();
+    final recs = _draft.recentStyles.toSet();
+    final recmd = kRecommendedChartStyles.toSet();
     return kChartStyles.where((st) {
-      if (_styleCategory != 'all' && kChartStyleCategory[st.$1] != _styleCategory) {
+      final id = st.$1;
+      if (_styleCategory == 'fav' && !favs.contains(id)) return false;
+      if (_styleCategory == 'recent' && !recs.contains(id)) return false;
+      if (_styleCategory == 'recommended' && !recmd.contains(id)) return false;
+      if (_styleCategory != 'all' &&
+          _styleCategory != 'fav' &&
+          _styleCategory != 'recent' &&
+          _styleCategory != 'recommended' &&
+          kChartStyleCategory[id] != _styleCategory) {
         return false;
       }
-      if (_styleQuery.isNotEmpty) {
-        final hay = '${st.$1} ${st.$2} ${st.$3} ${kChartStyleCategory[st.$1] ?? ''}'.toLowerCase();
-        if (!hay.contains(_styleQuery)) return false;
+      if (_styleLayout != 'all' && chartStyleLayout(id) != _styleLayout) {
+        return false;
+      }
+      if (q.isNotEmpty) {
+        final hay = _norm('$id ${st.$2} ${st.$3} ${kChartStyleCategory[id] ?? ''}');
+        if (!hay.contains(q)) return false;
       }
       return true;
     }).toList();
+  }
+
+  void _selectStyle(String id) {
+    final nextRecents = [id, ..._draft.recentStyles.where((x) => x != id)].take(6).toList();
+    setState(() {
+      _draft = _draft.copyWith(chartStyle: id, recentStyles: nextRecents);
+    });
+  }
+
+  void _toggleFavoriteStyle(String id) {
+    final list = List<String>.from(_draft.favoriteStyles);
+    if (list.contains(id)) {
+      list.remove(id);
+    } else {
+      list.insert(0, id);
+    }
+    setState(() {
+      _draft = _draft.copyWith(favoriteStyles: list);
+    });
+  }
+
+  void _pickRandomStyle() {
+    final list = _filteredStyles();
+    if (list.isEmpty) return;
+    final idx = DateTime.now().microsecondsSinceEpoch % list.length;
+    _selectStyle(list[idx].$1);
   }
 
   Future<void> _save() async {
@@ -359,44 +412,155 @@ class _SettingsScreenState extends State<SettingsScreen> {
             p,
             'Estilo de medidor (${kChartStyles.length} opcoes)',
             [
-              Text(
-                'Atual: ${chartStyleName(_draft.chartStyle)}',
-                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: p.ring),
+              // Live 4-state preview strip
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: p.bgRoot,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: p.ring.withValues(alpha: 0.45)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                chartStyleName(_draft.chartStyle),
+                                style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: p.fg),
+                              ),
+                              Text(
+                                '${chartStyleCategory(_draft.chartStyle)} · ${chartStyleLayout(_draft.chartStyle) == 'row' ? 'Linha' : '44px'}',
+                                style: TextStyle(fontSize: 10.5, color: p.fgMuted),
+                              ),
+                            ],
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: 'Favoritar',
+                          visualDensity: VisualDensity.compact,
+                          icon: Icon(
+                            _draft.favoriteStyles.contains(_draft.chartStyle)
+                                ? Icons.star_rounded
+                                : Icons.star_border_rounded,
+                            color: _draft.favoriteStyles.contains(_draft.chartStyle) ? p.warn : p.fgSec,
+                            size: 20,
+                          ),
+                          onPressed: () => _toggleFavoriteStyle(_draft.chartStyle),
+                        ),
+                        TextButton.icon(
+                          onPressed: _pickRandomStyle,
+                          icon: const Icon(Icons.casino_outlined, size: 15),
+                          label: const Text('Aleat.', style: TextStyle(fontSize: 11.5)),
+                          style: TextButton.styleFrom(
+                            foregroundColor: p.ring,
+                            visualDensity: VisualDensity.compact,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    isStackedChartStyle(_draft.chartStyle)
+                        ? QuotaGroupCharts(
+                            style: _draft.chartStyle,
+                            metrics: const [
+                              MetricSpec(label: '5h', pct: 78),
+                              MetricSpec(label: 'Sem', pct: 34),
+                              MetricSpec(label: 'Crit', pct: 12),
+                              MetricSpec(label: 'Off', pct: null),
+                            ],
+                            palette: p,
+                            compact: true,
+                          )
+                        : SingleChildScrollView(
+                            scrollDirection: Axis.horizontal,
+                            child: QuotaGroupCharts(
+                              style: _draft.chartStyle,
+                              metrics: const [
+                                MetricSpec(label: '78%', pct: 78),
+                                MetricSpec(label: '34%', pct: 34),
+                                MetricSpec(label: '12%', pct: 12),
+                                MetricSpec(label: 'Off', pct: null),
+                              ],
+                              palette: p,
+                              compact: true,
+                            ),
+                          ),
+                  ],
+                ),
               ),
-              const SizedBox(height: 8),
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: kChartCategories.map((cat) {
-                    final active = _styleCategory == cat.$1;
-                    final cnt = cat.$1 == 'all'
-                        ? kChartStyles.length
-                        : kChartStyles.where((s) => kChartStyleCategory[s.$1] == cat.$1).length;
-                    return Padding(
+              const SizedBox(height: 10),
+              // Layout filter pills
+              Row(
+                children: [
+                  for (final opt in const [('all', 'Todos'), ('side', '44px'), ('row', 'Linha')])
+                    Padding(
                       padding: const EdgeInsets.only(right: 6),
                       child: ChoiceChip(
-                        label: Text('${cat.$2} ($cnt)', style: const TextStyle(fontSize: 11.5)),
-                        selected: active,
-                        onSelected: (_) => setState(() => _styleCategory = cat.$1),
+                        label: Text(opt.$2, style: const TextStyle(fontSize: 11)),
+                        selected: _styleLayout == opt.$1,
+                        onSelected: (_) => setState(() => _styleLayout = opt.$1),
                         selectedColor: p.accent,
                         backgroundColor: p.bgControl,
                         labelStyle: TextStyle(
-                          color: active ? p.accentFg : p.fgSec,
+                          color: _styleLayout == opt.$1 ? p.accentFg : p.fgSec,
                           fontWeight: FontWeight.w600,
                         ),
-                        side: BorderSide(color: active ? p.ring : p.border),
+                        side: BorderSide(color: _styleLayout == opt.$1 ? p.ring : p.border),
                         visualDensity: VisualDensity.compact,
                       ),
-                    );
-                  }).toList(),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              // Curated + 18 category chips
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    for (final c in <(String, String, int)>[
+                      ('fav', 'Favoritos', _draft.favoriteStyles.length),
+                      ('recent', 'Recentes', _draft.recentStyles.length),
+                      ('recommended', 'Recomendados', kRecommendedChartStyles.length),
+                      for (final cat in kChartCategories)
+                        (
+                          cat.$1,
+                          cat.$2,
+                          cat.$1 == 'all'
+                              ? kChartStyles.length
+                              : kChartStyles.where((s) => kChartStyleCategory[s.$1] == cat.$1).length,
+                        ),
+                    ])
+                      Padding(
+                        padding: const EdgeInsets.only(right: 6),
+                        child: ChoiceChip(
+                          label: Text('${c.$2} (${c.$3})', style: const TextStyle(fontSize: 11)),
+                          selected: _styleCategory == c.$1,
+                          onSelected: (_) => setState(() => _styleCategory = c.$1),
+                          selectedColor: p.accent,
+                          backgroundColor: p.bgControl,
+                          labelStyle: TextStyle(
+                            color: _styleCategory == c.$1 ? p.accentFg : p.fgSec,
+                            fontWeight: FontWeight.w600,
+                          ),
+                          side: BorderSide(color: _styleCategory == c.$1 ? p.ring : p.border),
+                          visualDensity: VisualDensity.compact,
+                        ),
+                      ),
+                  ],
                 ),
               ),
               const SizedBox(height: 8),
               TextField(
                 controller: _styleSearchCtrl,
-                onChanged: (v) => setState(() => _styleQuery = v.trim().toLowerCase()),
+                onChanged: (v) => setState(() => _styleQuery = v.trim()),
                 style: TextStyle(color: p.fg, fontSize: 12.5),
-                decoration: _inputDeco(p, 'Buscar estilo (ex.: bateria, ampulheta, radar...)').copyWith(
+                decoration: _inputDeco(p, 'Buscar por nome, ID ou tema (ex.: aviao, rpg, saturno)...').copyWith(
                   isDense: true,
                   prefixIcon: Icon(Icons.search_rounded, size: 18, color: p.fgMuted),
                   suffixIcon: _styleQuery.isNotEmpty
@@ -426,6 +590,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 }
                 final grid = GridView.builder(
                   shrinkWrap: styles.length <= 12,
+                  cacheExtent: 260,
                   physics: styles.length <= 12
                       ? const NeverScrollableScrollPhysics()
                       : const AlwaysScrollableScrollPhysics(),
@@ -433,73 +598,88 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     crossAxisCount: 2,
                     crossAxisSpacing: 8,
                     mainAxisSpacing: 8,
-                    mainAxisExtent: 108,
+                    mainAxisExtent: 112,
                   ),
                   itemCount: styles.length,
                   itemBuilder: (_, idx) {
                     final st = styles[idx];
                     final selected = _draft.chartStyle == st.$1;
-                    return InkWell(
-                      onTap: () => setState(
-                        () => _draft = _draft.copyWith(chartStyle: st.$1),
-                      ),
-                      borderRadius: BorderRadius.circular(12),
-                      child: Container(
-                        padding: const EdgeInsets.all(9),
-                        decoration: BoxDecoration(
-                          color: selected ? p.bgBest : p.bgControl,
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(
-                            color: selected ? p.ring : p.border,
-                            width: selected ? 1.5 : 1,
+                    final isFav = _draft.favoriteStyles.contains(st.$1);
+                    return RepaintBoundary(
+                      child: InkWell(
+                        onTap: () => _selectStyle(st.$1),
+                        borderRadius: BorderRadius.circular(12),
+                        child: Container(
+                          padding: const EdgeInsets.all(9),
+                          decoration: BoxDecoration(
+                            color: selected ? p.bgBest : p.bgControl,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: selected ? p.ring : p.border,
+                              width: selected ? 1.5 : 1,
+                            ),
                           ),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            QuotaGroupCharts(
-                              style: st.$1,
-                              metrics: const [
-                                MetricSpec(label: '5h', pct: 76),
-                                MetricSpec(label: 'Sem', pct: 34),
-                              ],
-                              palette: p,
-                              compact: true,
-                            ),
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  st.$2,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 11.5,
-                                    fontWeight: FontWeight.w700,
-                                    color: p.fg,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              QuotaGroupCharts(
+                                style: st.$1,
+                                metrics: const [
+                                  MetricSpec(label: '5h', pct: 78),
+                                  MetricSpec(label: 'Sem', pct: 34),
+                                ],
+                                palette: p,
+                                compact: true,
+                              ),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Text(
+                                          st.$2,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: 11.2,
+                                            fontWeight: FontWeight.w700,
+                                            color: p.fg,
+                                          ),
+                                        ),
+                                        Text(
+                                          st.$3,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: 9.2,
+                                            color: p.fgMuted,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
                                   ),
-                                ),
-                                Text(
-                                  st.$3,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 9.5,
-                                    color: p.fgMuted,
+                                  GestureDetector(
+                                    onTap: () => _toggleFavoriteStyle(st.$1),
+                                    child: Icon(
+                                      isFav ? Icons.star_rounded : Icons.star_border_rounded,
+                                      size: 16,
+                                      color: isFav ? p.warn : p.fgMuted,
+                                    ),
                                   ),
-                                ),
-                              ],
-                            ),
-                          ],
+                                ],
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     );
                   },
                 );
                 if (styles.length > 12) {
-                  return SizedBox(height: 360, child: grid);
+                  return SizedBox(height: 390, child: grid);
                 }
                 return grid;
               }),

@@ -54,10 +54,10 @@ void main() {
     expect(by5h.first.email, 'c@example.com');
   });
 
-  test('50 unique chart styles are registered and categorized', () {
+  test('200 unique chart styles are registered and categorized', () {
     final ids = kChartStyles.map((e) => e.$1).toList();
-    expect(ids.length, 50);
-    expect(ids.toSet().length, 50);
+    expect(ids.length, 200);
+    expect(ids.toSet().length, 200);
     final validCats = kChartCategories.map((e) => e.$1).where((c) => c != 'all').toSet();
     for (final id in ids) {
       expect(validCats.contains(kChartStyleCategory[id]), isTrue, reason: 'Missing category for $id');
@@ -66,7 +66,7 @@ void main() {
     expect(fmtPct(null), '--');
   });
 
-  testWidgets('All 50 chart styles render cleanly with zero exceptions or overflows', (tester) async {
+  testWidgets('All 200 chart styles render cleanly with zero exceptions or overflows', (tester) async {
     final pal = kAgThemes.first.dark;
     await tester.pumpWidget(
       MaterialApp(

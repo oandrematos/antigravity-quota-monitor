@@ -24,6 +24,7 @@ find "$PKG_DIR/opt/$APP_ID" -name '__pycache__' -type d -exec rm -rf {} +
 cp "$ROOT/bin/$APP_ID" "$PKG_DIR/opt/$APP_ID/bin/$APP_ID"
 chmod 755 "$PKG_DIR/opt/$APP_ID/bin/$APP_ID"
 cp "$ROOT/assets/$APP_ID.svg" "$PKG_DIR/opt/$APP_ID/assets/"
+cp "$ROOT/assets/gauges_catalog.json" "$PKG_DIR/opt/$APP_ID/assets/"
 cp "$ROOT/themes_v2.json" "$PKG_DIR/opt/$APP_ID/"
 cp "$ROOT/assets/$APP_ID.svg" "$PKG_DIR/usr/share/icons/hicolor/scalable/apps/$APP_ID.svg"
 

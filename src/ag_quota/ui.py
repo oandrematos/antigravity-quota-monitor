@@ -861,10 +861,20 @@ class MainDashboardWindow(Gtk.Window):
         self._style_cards_win: Dict[str, Gtk.Button] = {}
         self._style_grids: Dict[str, Gtk.Grid] = {}
         self._style_cat_btns: Dict[str, Gtk.Button] = {}
+        self._style_layout_btns: Dict[str, Gtk.Button] = {}
         self._style_category = "all"
+        self._style_layout = "all"
         self._style_search = ""
+        self._style_page = 0
+        self._style_page_size = 24
         self._style_summary_lbl: Optional[Gtk.Label] = None
         self._style_search_entry: Optional[Gtk.SearchEntry] = None
+        self._style_pager_lbl: Optional[Gtk.Label] = None
+        self._style_prev_btn: Optional[Gtk.Button] = None
+        self._style_next_btn: Optional[Gtk.Button] = None
+        self._style_live_box: Optional[Gtk.Box] = None
+        self._style_live_lbl: Optional[Gtk.Label] = None
+        self._style_fav_btn: Optional[Gtk.Button] = None
         self._last_margins: Dict[str, int] = {}
         self._accounts_main: Optional[Gtk.Box] = None
         self._settings_wrap: Optional[Gtk.Box] = None
@@ -1144,19 +1154,62 @@ class MainDashboardWindow(Gtk.Window):
         wrapper.pack_end(self._detail_pane, False, False, 0)
         return wrapper
 
+    @staticmethod
+    def _norm_txt(text: str) -> str:
+        import unicodedata
+
+        return "".join(
+            ch for ch in unicodedata.normalize("NFKD", text.lower()) if not unicodedata.combining(ch)
+        )
+
     def _filtered_style_entries(self) -> List[Tuple[str, str, str]]:
-        q = self._style_search
+        q = self._norm_txt(self._style_search)
         cat = self._style_category
+        lay = self._style_layout
+        favs = set(self._settings.get("favorite_chart_styles") or [])
+        recs = set(self._settings.get("recent_chart_styles") or [])
+        recmd = set(constants.RECOMMENDED_CHART_STYLES)
         out: List[Tuple[str, str, str]] = []
         for key, title, desc in constants.CHART_STYLES:
-            if cat != "all" and constants.CHART_STYLE_CATEGORY.get(key) != cat:
+            if cat == "fav" and key not in favs:
+                continue
+            if cat == "recent" and key not in recs:
+                continue
+            if cat == "recommended" and key not in recmd:
+                continue
+            if cat not in ("all", "fav", "recent", "recommended") and constants.CHART_STYLE_CATEGORY.get(key) != cat:
+                continue
+            if lay != "all" and constants.CHART_STYLE_LAYOUT.get(key) != lay:
                 continue
             if q:
-                hay = f"{key} {title} {desc} {constants.CHART_STYLE_CATEGORY.get(key, '')}".lower()
+                hay = self._norm_txt(f"{key} {title} {desc} {constants.CHART_STYLE_CATEGORY.get(key, '')}")
                 if q not in hay:
                     continue
             out.append((key, title, desc))
         return out
+
+    def _refresh_live_preview(self) -> None:
+        if self._style_live_box is None:
+            return
+        cur = str(self._settings.get("window_chart_style", "circular"))
+        names = {k: (t, d) for k, t, d in constants.CHART_STYLES}
+        t, _ = names.get(cur, (cur, ""))
+        cat = constants.CHART_STYLE_CATEGORY.get(cur, "")
+        lay = "Linha" if constants.CHART_STYLE_LAYOUT.get(cur) == "row" else "44px"
+        if self._style_live_lbl is not None:
+            self._style_live_lbl.set_text(f"{t}  ·  {cat}  ·  {lay}")
+        favs = set(self._settings.get("favorite_chart_styles") or [])
+        if self._style_fav_btn is not None:
+            self._style_fav_btn.set_label("★ Favorito" if cur in favs else "☆ Favoritar")
+        _clear_box(self._style_live_box)
+        sample = [
+            ("5h", 78.0, "2h14", "78% OK"),
+            ("Sem", 34.0, "3d05", "34% Alerta"),
+            ("Crit", 12.0, "18m", "12% Critico"),
+            ("Off", None, "", "Sem leitura"),
+        ]
+        self._style_live_box.pack_start(charts.build_group_widget(cur, sample, compact=True), False, False, 0)
+        self._style_live_box.show_all()
 
     def _populate_style_grid(self, target: str) -> None:
         grid = self._style_grids.get(target)
@@ -1172,7 +1225,21 @@ class MainDashboardWindow(Gtk.Window):
         store_map.clear()
 
         entries = self._filtered_style_entries()
-        if not entries:
+        total = len(entries)
+        total_pages = max(1, (total + self._style_page_size - 1) // self._style_page_size)
+        if self._style_page >= total_pages:
+            self._style_page = total_pages - 1
+        start = self._style_page * self._style_page_size
+        page_entries = entries[start : start + self._style_page_size]
+
+        if self._style_pager_lbl is not None:
+            self._style_pager_lbl.set_text(f"Pagina {self._style_page + 1}/{total_pages}  ({total} estilos)")
+        if self._style_prev_btn is not None:
+            self._style_prev_btn.set_sensitive(self._style_page > 0)
+        if self._style_next_btn is not None:
+            self._style_next_btn.set_sensitive(self._style_page < total_pages - 1)
+
+        if not page_entries:
             empty = Gtk.Label(label="Nenhum estilo encontrado para esse filtro.")
             empty.get_style_context().add_class("ag-muted")
             empty.set_margin_top(16)
@@ -1180,12 +1247,13 @@ class MainDashboardWindow(Gtk.Window):
             grid.show_all()
             return
 
-        for idx, (key, title, desc) in enumerate(entries):
+        favs = set(self._settings.get("favorite_chart_styles") or [])
+        for idx, (key, title, desc) in enumerate(page_entries):
             btn = Gtk.Button()
             btn.get_style_context().add_class("ag-style-card")
             inner = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
             inner.pack_start(charts.build_style_preview_widget(key), False, False, 0)
-            tl = Gtk.Label(label=title, xalign=0)
+            tl = Gtk.Label(label=("★ " if key in favs else "") + title, xalign=0)
             tl.get_style_context().add_class("ag-compact-name")
             tl.set_ellipsize(Pango.EllipsizeMode.END)
             dl = Gtk.Label(label=desc, xalign=0)
@@ -1210,7 +1278,7 @@ class MainDashboardWindow(Gtk.Window):
         self._populate_style_grid(target)
         scroll = Gtk.ScrolledWindow()
         scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
-        scroll.set_size_request(-1, 310)
+        scroll.set_size_request(-1, 320)
         scroll.get_style_context().add_class("ag-scroll")
         scroll.add(grid)
         return scroll
@@ -1219,6 +1287,7 @@ class MainDashboardWindow(Gtk.Window):
         for t in ("same", "tray", "win"):
             self._populate_style_grid(t)
         self._sync_style_visibility()
+        self._refresh_live_preview()
 
     def _sync_style_cat_buttons(self) -> None:
         for ck, btn in self._style_cat_btns.items():
@@ -1227,14 +1296,55 @@ class MainDashboardWindow(Gtk.Window):
                 ctx.add_class("ag-filter-chip-active")
             else:
                 ctx.remove_class("ag-filter-chip-active")
+        for lk, btn in self._style_layout_btns.items():
+            ctx = btn.get_style_context()
+            if lk == self._style_layout:
+                ctx.add_class("ag-filter-chip-active")
+            else:
+                ctx.remove_class("ag-filter-chip-active")
 
     def _on_pick_style_category(self, cat_key: str) -> None:
         self._style_category = cat_key
+        self._style_page = 0
         self._sync_style_cat_buttons()
         self._refresh_style_grids()
 
+    def _on_pick_style_layout(self, lay_key: str) -> None:
+        self._style_layout = lay_key
+        self._style_page = 0
+        self._sync_style_cat_buttons()
+        self._refresh_style_grids()
+
+    def _on_style_page_delta(self, delta: int) -> None:
+        self._style_page = max(0, self._style_page + delta)
+        self._refresh_style_grids()
+
+    def _on_toggle_current_favorite(self) -> None:
+        cur = str(self._settings.get("window_chart_style", "circular"))
+        favs = list(self._settings.get("favorite_chart_styles") or [])
+        if cur in favs:
+            favs.remove(cur)
+        else:
+            favs.insert(0, cur)
+        self._settings["favorite_chart_styles"] = favs
+        self.on_settings_change({"favorite_chart_styles": favs})
+        if "fav" in self._style_cat_btns:
+            self._style_cat_btns["fav"].set_label(f"Favoritos ({len(favs)})")
+        self._refresh_style_grids()
+
+    def _on_pick_random_style(self) -> None:
+        import random
+
+        entries = self._filtered_style_entries()
+        if not entries:
+            return
+        key = random.choice(entries)[0]
+        target = "same" if bool(self._settings.get("same_chart_style", True)) else "win"
+        self._on_pick_style(target, key)
+
     def _on_style_search_changed(self, entry: Gtk.SearchEntry) -> None:
-        self._style_search = entry.get_text().strip().lower()
+        self._style_search = entry.get_text().strip()
+        self._style_page = 0
         self._refresh_style_grids()
 
     def _build_settings_page(self) -> Gtk.Widget:
@@ -1329,12 +1439,65 @@ class MainDashboardWindow(Gtk.Window):
         self._same_style_chk.connect("toggled", self._on_same_style_toggled)
         card_style.pack_start(self._same_style_chk, False, False, 0)
 
+        # Barra de preview ao vivo com 4 estados (78%, 34%, 12%, --)
+        live_card = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        live_card.get_style_context().add_class("ag-reset-box")
+        live_left = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        self._style_live_lbl = Gtk.Label(label="", xalign=0)
+        self._style_live_lbl.get_style_context().add_class("ag-compact-name")
+        live_left.pack_start(self._style_live_lbl, False, False, 0)
+        live_acts = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        self._style_fav_btn = Gtk.Button(label="☆ Favoritar")
+        self._style_fav_btn.get_style_context().add_class("ag-btn")
+        self._style_fav_btn.get_style_context().add_class("ag-btn-small")
+        self._style_fav_btn.connect("clicked", lambda _b: self._on_toggle_current_favorite())
+        live_acts.pack_start(self._style_fav_btn, False, False, 0)
+        b_rand = Gtk.Button(label="Aleatorio")
+        b_rand.get_style_context().add_class("ag-btn")
+        b_rand.get_style_context().add_class("ag-btn-small")
+        b_rand.connect("clicked", lambda _b: self._on_pick_random_style())
+        live_acts.pack_start(b_rand, False, False, 0)
+        live_left.pack_start(live_acts, False, False, 0)
+        live_card.pack_start(live_left, True, True, 0)
+        self._style_live_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        self._style_live_box.set_valign(Gtk.Align.CENTER)
+        live_card.pack_end(self._style_live_box, False, False, 0)
+        card_style.pack_start(live_card, False, False, 0)
+
+        # Filtro de layout + busca
+        lay_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        self._style_layout_btns.clear()
+        for lkey, llabel in (("all", "Todos"), ("side", "44px"), ("row", "Linha")):
+            lb = Gtk.Button(label=llabel)
+            lb.get_style_context().add_class("ag-filter-chip")
+            lb.connect("clicked", lambda _b, k=lkey: self._on_pick_style_layout(k))
+            lay_row.pack_start(lb, False, False, 0)
+            self._style_layout_btns[lkey] = lb
+
+        self._style_search_entry = Gtk.SearchEntry()
+        self._style_search_entry.set_placeholder_text("Buscar por nome, ID ou tema (ex.: aviao, rpg, saturno)...")
+        self._style_search_entry.get_style_context().add_class("ag-search")
+        self._style_search_entry.connect("search-changed", self._on_style_search_changed)
+        lay_row.pack_start(self._style_search_entry, True, True, 0)
+        card_style.pack_start(lay_row, False, False, 0)
+
         cat_flow = Gtk.FlowBox()
         cat_flow.set_selection_mode(Gtk.SelectionMode.NONE)
-        cat_flow.set_row_spacing(6)
-        cat_flow.set_column_spacing(6)
-        cat_flow.set_max_children_per_line(8)
+        cat_flow.set_row_spacing(5)
+        cat_flow.set_column_spacing(5)
+        cat_flow.set_max_children_per_line(10)
         self._style_cat_btns.clear()
+        extra_cats = (
+            ("fav", f"Favoritos ({len(self._settings.get('favorite_chart_styles') or [])})"),
+            ("recent", f"Recentes ({len(self._settings.get('recent_chart_styles') or [])})"),
+            ("recommended", f"Recomendados ({len(constants.RECOMMENDED_CHART_STYLES)})"),
+        )
+        for ckey, clabel in extra_cats:
+            cb = Gtk.Button(label=clabel)
+            cb.get_style_context().add_class("ag-filter-chip")
+            cb.connect("clicked", lambda _b, k=ckey: self._on_pick_style_category(k))
+            cat_flow.add(cb)
+            self._style_cat_btns[ckey] = cb
         for ckey, clabel in constants.CHART_CATEGORIES:
             cnt = len(constants.CHART_STYLES) if ckey == "all" else sum(
                 1 for k, _, _ in constants.CHART_STYLES if constants.CHART_STYLE_CATEGORY.get(k) == ckey
@@ -1347,11 +1510,27 @@ class MainDashboardWindow(Gtk.Window):
         card_style.pack_start(cat_flow, False, False, 0)
         self._sync_style_cat_buttons()
 
-        self._style_search_entry = Gtk.SearchEntry()
-        self._style_search_entry.set_placeholder_text("Buscar estilo (ex.: bateria, ampulheta, radar, pizza, pixel)...")
-        self._style_search_entry.get_style_context().add_class("ag-search")
-        self._style_search_entry.connect("search-changed", self._on_style_search_changed)
-        card_style.pack_start(self._style_search_entry, False, False, 0)
+        pager = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        self._style_prev_btn = Gtk.Button(label="< Anterior")
+        self._style_prev_btn.get_style_context().add_class("ag-btn")
+        self._style_prev_btn.get_style_context().add_class("ag-btn-small")
+        self._style_prev_btn.connect("clicked", lambda _b: self._on_style_page_delta(-1))
+        pager.pack_start(self._style_prev_btn, False, False, 0)
+        self._style_pager_lbl = Gtk.Label(label="", xalign=0.5)
+        self._style_pager_lbl.get_style_context().add_class("ag-compact-sub")
+        pager.pack_start(self._style_pager_lbl, True, True, 0)
+        self._style_next_btn = Gtk.Button(label="Proxima >")
+        self._style_next_btn.get_style_context().add_class("ag-btn")
+        self._style_next_btn.get_style_context().add_class("ag-btn-small")
+        self._style_next_btn.connect("clicked", lambda _b: self._on_style_page_delta(1))
+        pager.pack_end(self._style_next_btn, False, False, 0)
+        card_style.pack_start(pager, False, False, 0)
+        self._refresh_live_preview()
+        _tot = len(self._filtered_style_entries())
+        _tp = max(1, (_tot + self._style_page_size - 1) // self._style_page_size)
+        self._style_pager_lbl.set_text(f"Pagina 1/{_tp}  ({_tot} estilos)")
+        self._style_prev_btn.set_sensitive(False)
+        self._style_next_btn.set_sensitive(_tp > 1)
 
         self._style_same_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         self._style_same_box.pack_start(self._build_style_grid("same"), False, False, 0)
@@ -1628,16 +1807,21 @@ class MainDashboardWindow(Gtk.Window):
         self._render_accounts_grid()
 
     def _on_pick_style(self, target: str, style_key: str) -> None:
-        updates: Dict[str, Any] = {}
+        recs = [style_key] + [x for x in (self._settings.get("recent_chart_styles") or []) if x != style_key]
+        recs = recs[:6]
+        updates: Dict[str, Any] = {"recent_chart_styles": recs}
         if target == "same":
-            updates = {"tray_chart_style": style_key, "window_chart_style": style_key}
+            updates.update({"tray_chart_style": style_key, "window_chart_style": style_key})
         elif target == "tray":
-            updates = {"tray_chart_style": style_key}
+            updates["tray_chart_style"] = style_key
         else:
-            updates = {"window_chart_style": style_key}
+            updates["window_chart_style"] = style_key
         self._settings.update(updates)
+        if "recent" in self._style_cat_btns:
+            self._style_cat_btns["recent"].set_label(f"Recentes ({len(recs)})")
         self._last_cols = 0
         self._sync_style_visibility()
+        self._refresh_live_preview()
         self.on_settings_change(updates)
         self._render_accounts_grid()
 

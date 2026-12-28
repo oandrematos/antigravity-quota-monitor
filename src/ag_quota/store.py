@@ -22,6 +22,8 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
     "tray_chart_style": "circular",
     "window_chart_style": "circular",
     "same_chart_style": True,
+    "favorite_chart_styles": ["circular", "segmented", "altimeter", "saturn_ring"],
+    "recent_chart_styles": [],
     "show_argon_in_pro": True,
     "theme_id": "antigravity-slate",
     "appearance_mode": "system",

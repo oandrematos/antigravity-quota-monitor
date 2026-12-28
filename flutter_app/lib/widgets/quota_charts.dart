@@ -2,6 +2,9 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../models/quota_models.dart';
 import '../theme/ag_themes.dart';
+import 'charts_w1.dart';
+import 'charts_w2.dart';
+import 'charts_w3.dart';
 
 class MetricSpec {
   final String label;
@@ -897,6 +900,12 @@ class _RowBarPainter extends CustomPainter {
           canvas.drawPath(tri, colPaint);
         }
         break;
+      default:
+        if (!paintWave1Row(canvas, size, style, pct, palette) &&
+            !paintWave2Row(canvas, size, style, pct, palette)) {
+          paintWave3Row(canvas, size, style, pct, palette);
+        }
+        break;
     }
   }
 
@@ -1352,6 +1361,12 @@ class _SideGaugePainter extends CustomPainter {
           canvas.drawCircle(dot, compact ? 1.8 : 2.2, colPaint);
         }
         _drawText(canvas, valTxt, Offset(cx, cy), valFs - 0.3, valFg);
+        break;
+      default:
+        if (!paintWave1Side(canvas, size, style, pct, palette, compact) &&
+            !paintWave2Side(canvas, size, style, pct, palette, compact)) {
+          paintWave3Side(canvas, size, style, pct, palette, compact);
+        }
         break;
     }
   }

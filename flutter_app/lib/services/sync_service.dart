@@ -11,6 +11,8 @@ class SyncConfig {
   final String themeId;
   final String appearanceMode; // 'system' | 'light' | 'dark'
   final int refreshSeconds;
+  final List<String> favoriteStyles;
+  final List<String> recentStyles;
 
   const SyncConfig({
     this.url = '',
@@ -20,6 +22,8 @@ class SyncConfig {
     this.themeId = 'antigravity-slate',
     this.appearanceMode = 'system',
     this.refreshSeconds = 300,
+    this.favoriteStyles = const ['circular', 'segmented', 'altimeter', 'saturn_ring'],
+    this.recentStyles = const [],
   });
 
   SyncConfig copyWith({
@@ -30,6 +34,8 @@ class SyncConfig {
     String? themeId,
     String? appearanceMode,
     int? refreshSeconds,
+    List<String>? favoriteStyles,
+    List<String>? recentStyles,
   }) {
     return SyncConfig(
       url: url ?? this.url,
@@ -39,6 +45,8 @@ class SyncConfig {
       themeId: themeId ?? this.themeId,
       appearanceMode: appearanceMode ?? this.appearanceMode,
       refreshSeconds: refreshSeconds ?? this.refreshSeconds,
+      favoriteStyles: favoriteStyles ?? this.favoriteStyles,
+      recentStyles: recentStyles ?? this.recentStyles,
     );
   }
 }
@@ -66,6 +74,8 @@ class SyncService {
   static const _kTheme = 'theme_id';
   static const _kMode = 'appearance_mode';
   static const _kInterval = 'refresh_seconds';
+  static const _kFavs = 'favorite_chart_styles';
+  static const _kRecents = 'recent_chart_styles';
   static const _kCacheJson = 'cached_quotas_json';
   static const _kCacheEtag = 'cached_quotas_etag';
   static const _kCacheAtMs = 'cached_quotas_at_ms';
@@ -84,6 +94,8 @@ class SyncService {
       themeId: prefs.getString(_kTheme) ?? 'antigravity-slate',
       appearanceMode: prefs.getString(_kMode) ?? 'system',
       refreshSeconds: savedInterval < 300 ? 300 : savedInterval,
+      favoriteStyles: prefs.getStringList(_kFavs) ?? const ['circular', 'segmented', 'altimeter', 'saturn_ring'],
+      recentStyles: prefs.getStringList(_kRecents) ?? const [],
     );
   }
 
@@ -96,6 +108,8 @@ class SyncService {
     await prefs.setString(_kTheme, cfg.themeId);
     await prefs.setString(_kMode, cfg.appearanceMode);
     await prefs.setInt(_kInterval, cfg.refreshSeconds.clamp(300, 1800));
+    await prefs.setStringList(_kFavs, cfg.favoriteStyles);
+    await prefs.setStringList(_kRecents, cfg.recentStyles.take(6).toList());
   }
 
   Future<QuotaSnapshot?> loadCachedSnapshot() async {

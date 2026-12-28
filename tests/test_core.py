@@ -597,19 +597,19 @@ class TestV12CodexVaultAndMeta(unittest.TestCase):
 
 
 class TestV15FiftyChartStyles(unittest.TestCase):
-    def test_fifty_unique_styles_categorized(self) -> None:
+    def test_two_hundred_unique_styles_categorized(self) -> None:
         from ag_quota import constants
 
         keys = [k for k, _, _ in constants.CHART_STYLES]
-        self.assertEqual(len(keys), 50)
-        self.assertEqual(len(set(keys)), 50)
+        self.assertEqual(len(keys), 200)
+        self.assertEqual(len(set(keys)), 200)
         for legacy in ("circular", "horizontal", "vertical", "gauge", "segmented", "table"):
             self.assertIn(legacy, keys)
         valid_cats = {c for c, _ in constants.CHART_CATEGORIES if c != "all"}
         for k in keys:
             self.assertIn(constants.CHART_STYLE_CATEGORY.get(k), valid_cats)
 
-    def test_all_fifty_styles_render_cairo_without_error(self) -> None:
+    def test_all_two_hundred_styles_render_cairo_without_error(self) -> None:
         import cairo
         from ag_quota import charts, constants
 
