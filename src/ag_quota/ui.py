@@ -1508,7 +1508,11 @@ class MainDashboardWindow(Gtk.Window):
             self._best_strip.hide()
         if self._settings.get("window_chart_style") != "table":
             self._table_header.hide()
-        if not (self._release_info and self._release_info.has_update):
+        if self._release_info and self._release_info.has_update:
+            self._ota_install_btn.show_all()
+            if self._release_info.notes:
+                self._ota_notes_lbl.show()
+        else:
             self._ota_install_btn.hide()
             self._ota_notes_lbl.hide()
         self._sync_style_visibility()
@@ -1780,7 +1784,7 @@ class MainDashboardWindow(Gtk.Window):
         if self._release_info and self._release_info.has_update:
             self._sidebar_ota_lbl.set_text(f"Nova versao: v{self._release_info.version}")
             self._ota_install_btn.set_sensitive(not busy and bool(self._release_info.deb_url))
-            self._ota_install_btn.show()
+            self._ota_install_btn.show_all()
             if self._release_info.notes:
                 self._ota_notes_lbl.set_text(self._release_info.notes[:480])
                 self._ota_notes_lbl.show()

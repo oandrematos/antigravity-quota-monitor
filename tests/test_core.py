@@ -629,6 +629,26 @@ class TestV15FiftyChartStyles(unittest.TestCase):
                         w = charts.build_group_widget(key, [("5h", pct, "2h", "tip")], compact=compact)
                         self.assertIsNotNone(w)
 
+    def test_no_glib_idle_add_keyword_args_in_src(self) -> None:
+        import ast
+
+        src_dir = ROOT / "src" / "ag_quota"
+        for py_file in sorted(src_dir.glob("*.py")):
+            tree = ast.parse(py_file.read_text(encoding="utf-8"), filename=str(py_file))
+            for node in ast.walk(tree):
+                if (
+                    isinstance(node, ast.Call)
+                    and isinstance(node.func, ast.Attribute)
+                    and node.func.attr == "idle_add"
+                    and isinstance(node.func.value, ast.Name)
+                    and node.func.value.id == "GLib"
+                ):
+                    self.assertEqual(
+                        node.keywords,
+                        [],
+                        f"GLib.idle_add() com kwargs em {py_file.name}:{node.lineno} (PyGObject descarta kwargs!)",
+                    )
+
 
 if __name__ == "__main__":
     unittest.main()

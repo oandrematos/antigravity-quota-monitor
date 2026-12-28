@@ -462,10 +462,11 @@ class QuotaMonitorApp:
                     msg = f"Nova versao disponivel: v{rel.version} (instalada: v{constants.APP_VERSION})."
                 else:
                     msg = f"Voce ja esta na versao mais recente (v{constants.APP_VERSION})."
-                GLib.idle_add(self.main_window.set_ota_status, msg, busy=False, release=rel)
+                GLib.idle_add(lambda m=msg, r=rel: self.main_window.set_ota_status(m, busy=False, release=r))
             except Exception as exc:
                 if not silent:
-                    GLib.idle_add(self.main_window.set_ota_status, str(exc), busy=False, release=None)
+                    err_s = str(exc)
+                    GLib.idle_add(lambda m=err_s: self.main_window.set_ota_status(m, busy=False, release=None))
 
         threading.Thread(target=_worker, name="ag-quota-ota-check", daemon=True).start()
 
@@ -483,15 +484,16 @@ class QuotaMonitorApp:
                 deb_path = updater.download_release_deb(
                     rel,
                     repo=repo,
-                    on_progress=lambda m: GLib.idle_add(self.main_window.set_ota_status, m, busy=True),
+                    on_progress=lambda m: GLib.idle_add(lambda txt=m: self.main_window.set_ota_status(txt, busy=True)),
                 )
-                GLib.idle_add(self.main_window.set_ota_status, "Instalando pacote .deb...", busy=True)
+                GLib.idle_add(lambda: self.main_window.set_ota_status("Instalando pacote .deb...", busy=True))
                 ok, msg = updater.install_deb_package(deb_path)
-                GLib.idle_add(self.main_window.set_ota_status, msg, busy=False)
+                GLib.idle_add(lambda m=msg: self.main_window.set_ota_status(m, busy=False))
                 if ok:
-                    GLib.idle_add(self.main_window.show_banner, "ok", msg, show_cancel=False, auto_hide_sec=12)
+                    GLib.idle_add(lambda m=msg: self.main_window.show_banner("ok", m, show_cancel=False, auto_hide_sec=12))
             except Exception as exc:
-                GLib.idle_add(self.main_window.set_ota_status, str(exc), busy=False)
+                err_s = str(exc)
+                GLib.idle_add(lambda m=err_s: self.main_window.set_ota_status(m, busy=False))
 
         threading.Thread(target=_worker, name="ag-quota-ota-install", daemon=True).start()
 
