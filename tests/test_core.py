@@ -649,6 +649,27 @@ class TestV15FiftyChartStyles(unittest.TestCase):
                         f"GLib.idle_add() com kwargs em {py_file.name}:{node.lineno} (PyGObject descarta kwargs!)",
                     )
 
+    def test_detect_local_antigravity_prefers_newest_source(self) -> None:
+        import os
+        import tempfile
+        from ag_quota import local_detect
+
+        with tempfile.TemporaryDirectory() as tmp:
+            gdir = Path(tmp)
+            ga = gdir / "google_accounts.json"
+            ga.write_text('{"active": "old@example.com"}', encoding="utf-8")
+            os.utime(ga, (1000, 1000))
+
+            jetski = gdir / "jetski-standalone-oauth-token-unified"
+            jetski.write_text('{"id_token_email": "new@example.com"}', encoding="utf-8")
+            os.utime(jetski, (2000, 2000))
+
+            self.assertEqual(local_detect.detect_local_antigravity_email(gdir), "new@example.com")
+
+            # Se google_accounts.json for mais recente, ela vence.
+            os.utime(ga, (3000, 3000))
+            self.assertEqual(local_detect.detect_local_antigravity_email(gdir), "old@example.com")
+
 
 if __name__ == "__main__":
     unittest.main()
