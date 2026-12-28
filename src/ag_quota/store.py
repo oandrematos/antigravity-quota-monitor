@@ -27,6 +27,7 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
     "show_argon_in_pro": True,
     "theme_id": "antigravity-slate",
     "appearance_mode": "system",
+    "liquid_glass": True,
     "check_updates_on_start": True,
     "github_repo": constants.GITHUB_REPO,
     "window_width": 1040,

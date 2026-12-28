@@ -7,7 +7,7 @@ from pathlib import Path
 
 APP_ID = "antigravity-quota-monitor"
 APP_NAME = "Antigravity Quota Monitor"
-APP_VERSION = "2.0.1"
+APP_VERSION = "2.1.0"
 SCHEMA_VERSION = 1
 GITHUB_REPO = "oandrematos/antigravity-quota-monitor"
 

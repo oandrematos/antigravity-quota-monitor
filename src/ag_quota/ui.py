@@ -66,6 +66,418 @@ def ensure_css_loaded() -> None:
     _css_loaded = True
 
 
+def _enable_rgba_visual(win: Gtk.Window) -> None:
+    """Ativa canal alfa real no GTK3 quando o compositor suporta (Liquid Glass Linux)."""
+    try:
+        screen = win.get_screen()
+        if screen is not None and screen.is_composited():
+            visual = screen.get_rgba_visual()
+            if visual is not None:
+                win.set_visual(visual)
+                win.set_app_paintable(True)
+    except Exception:
+        pass
+
+
+def _norm_text(s: str) -> str:
+    import unicodedata
+
+    return "".join(
+        ch for ch in unicodedata.normalize("NFKD", s.lower()) if not unicodedata.combining(ch)
+    )
+
+
+class MeterGalleryWindow(Gtk.Window):
+    """Janela popup grande e redimensionavel para escolher entre os 200 estilos de medidor."""
+
+    def __init__(
+        self,
+        parent: Optional[Gtk.Window],
+        *,
+        target: str,
+        current_style: str,
+        favorite_styles: List[str],
+        recent_styles: List[str],
+        on_apply: Callable[[str, str], None],
+        on_favorites_change: Callable[[List[str]], None],
+    ):
+        super().__init__(type=Gtk.WindowType.TOPLEVEL)
+        self._target = target
+        self._selected = current_style
+        self._favs = list(favorite_styles)
+        self._recs = list(recent_styles)
+        self._on_apply = on_apply
+        self._on_favorites_change = on_favorites_change
+        self._category = "all"
+        self._layout = "all"
+        self._search = ""
+        self._cat_btns: Dict[str, Gtk.Button] = {}
+        self._lay_btns: Dict[str, Gtk.Button] = {}
+        self._tile_btns: Dict[str, Gtk.Button] = {}
+
+        target_lbl = {
+            "same": "Janela e Bandeja",
+            "tray": "Popup da Bandeja",
+            "win": "Janela Principal",
+        }.get(target, "Medidores")
+        self.set_title(f"Galeria de Medidores ({len(constants.CHART_STYLES)}) — {target_lbl}")
+        self.set_default_size(1240, 780)
+        self.set_size_request(800, 540)
+        self.set_resizable(True)
+        self.set_position(Gtk.WindowPosition.CENTER_ON_PARENT if parent is not None else Gtk.WindowPosition.CENTER)
+        if parent is not None:
+            self.set_transient_for(parent)
+        self.set_icon(tray.render_tray_pixbuf("ok", 0.85, 64))
+        self.get_style_context().add_class("ag-gallery-window")
+
+        self.connect("key-press-event", self._on_key_press)
+        self._build_ui()
+        self._populate_tiles()
+        self._refresh_dock()
+        self.show_all()
+
+    def _on_key_press(self, _w: Gtk.Widget, event: Gdk.EventKey) -> bool:
+        if event.keyval == Gdk.KEY_Escape:
+            self.destroy()
+            return True
+        if event.keyval in (Gdk.KEY_Return, Gdk.KEY_KP_Enter) and not isinstance(self.get_focus(), Gtk.Entry):
+            self._commit_and_close()
+            return True
+        return False
+
+    def _filtered_entries(self) -> List[Tuple[str, str, str]]:
+        q = _norm_text(self._search)
+        favs = set(self._favs)
+        recs = set(self._recs)
+        recmd = set(constants.RECOMMENDED_CHART_STYLES)
+        out: List[Tuple[str, str, str]] = []
+        for key, title, desc in constants.CHART_STYLES:
+            if self._category == "fav" and key not in favs:
+                continue
+            if self._category == "recent" and key not in recs:
+                continue
+            if self._category == "recommended" and key not in recmd:
+                continue
+            if self._category not in ("all", "fav", "recent", "recommended") and constants.CHART_STYLE_CATEGORY.get(key) != self._category:
+                continue
+            if self._layout != "all" and constants.CHART_STYLE_LAYOUT.get(key) != self._layout:
+                continue
+            if q:
+                hay = _norm_text(f"{key} {title} {desc} {constants.CHART_STYLE_CATEGORY.get(key, '')}")
+                if q not in hay:
+                    continue
+            out.append((key, title, desc))
+        return out
+
+    def _build_ui(self) -> None:
+        outer = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
+        self.add(outer)
+
+        # Sidebar vertical limpa de categorias
+        side_scroll = Gtk.ScrolledWindow()
+        side_scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        side_scroll.set_size_request(224, -1)
+        side_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        side_box.get_style_context().add_class("ag-gallery-sidebar")
+
+        side_title = Gtk.Label(label="COLECOES", xalign=0)
+        side_title.get_style_context().add_class("ag-group-title")
+        side_title.set_margin_start(8)
+        side_title.set_margin_bottom(4)
+        side_box.pack_start(side_title, False, False, 0)
+
+        def _add_cat(ckey: str, label: str, count: int) -> None:
+            btn = Gtk.Button()
+            btn.get_style_context().add_class("ag-cat-btn")
+            row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+            ll = Gtk.Label(label=label, xalign=0)
+            ll.set_ellipsize(Pango.EllipsizeMode.END)
+            cl = Gtk.Label(label=str(count), xalign=1)
+            cl.get_style_context().add_class("ag-muted")
+            row.pack_start(ll, True, True, 0)
+            row.pack_end(cl, False, False, 0)
+            btn.add(row)
+            btn.connect("clicked", lambda _b, k=ckey: self._pick_category(k))
+            side_box.pack_start(btn, False, False, 0)
+            self._cat_btns[ckey] = btn
+
+        _add_cat("all", "Todos", len(constants.CHART_STYLES))
+        _add_cat("recommended", "Recomendados", len(constants.RECOMMENDED_CHART_STYLES))
+        _add_cat("fav", "Favoritos", len(self._favs))
+        _add_cat("recent", "Recentes", len(self._recs))
+
+        sep = Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL)
+        sep.set_margin_top(8)
+        sep.set_margin_bottom(8)
+        side_box.pack_start(sep, False, False, 0)
+
+        cat_title = Gtk.Label(label="CATEGORIAS", xalign=0)
+        cat_title.get_style_context().add_class("ag-group-title")
+        cat_title.set_margin_start(8)
+        cat_title.set_margin_bottom(4)
+        side_box.pack_start(cat_title, False, False, 0)
+
+        for ckey, clabel in constants.CHART_CATEGORIES:
+            if ckey == "all":
+                continue
+            cnt = sum(1 for k, _, _ in constants.CHART_STYLES if constants.CHART_STYLE_CATEGORY.get(k) == ckey)
+            _add_cat(ckey, clabel, cnt)
+
+        side_scroll.add(side_box)
+        outer.pack_start(side_scroll, False, False, 0)
+
+        # Area principal (toolbar + FlowBox responsivo + dock de preview)
+        right = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+        outer.pack_start(right, True, True, 0)
+
+        toolbar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+        toolbar.get_style_context().add_class("ag-gallery-toolbar")
+
+        self._search_entry = Gtk.SearchEntry()
+        self._search_entry.set_placeholder_text("Buscar por nome, ID ou tema (ex.: aviao, rpg, saturno)...")
+        self._search_entry.get_style_context().add_class("ag-search")
+        self._search_entry.connect("search-changed", self._on_search_changed)
+        toolbar.pack_start(self._search_entry, True, True, 0)
+
+        for lkey, llabel in (("all", "Todos"), ("side", "Compactos"), ("row", "Linhas")):
+            lb = Gtk.Button(label=llabel)
+            lb.get_style_context().add_class("ag-filter-chip")
+            lb.connect("clicked", lambda _b, k=lkey: self._pick_layout(k))
+            toolbar.pack_start(lb, False, False, 0)
+            self._lay_btns[lkey] = lb
+
+        b_rand = Gtk.Button(label="Aleatorio")
+        b_rand.get_style_context().add_class("ag-btn")
+        b_rand.get_style_context().add_class("ag-btn-small")
+        b_rand.connect("clicked", lambda _b: self._pick_random())
+        toolbar.pack_start(b_rand, False, False, 0)
+
+        self._count_lbl = Gtk.Label(label="", xalign=1)
+        self._count_lbl.get_style_context().add_class("ag-compact-sub")
+        toolbar.pack_end(self._count_lbl, False, False, 2)
+        right.pack_start(toolbar, False, False, 0)
+
+        # Grid responsivo que redistribui tiles ao redimensionar a janela
+        self._scroll = Gtk.ScrolledWindow()
+        self._scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        self._scroll.get_style_context().add_class("ag-scroll")
+        self._flow = Gtk.FlowBox()
+        self._flow.set_selection_mode(Gtk.SelectionMode.NONE)
+        self._flow.set_homogeneous(True)
+        self._flow.set_row_spacing(12)
+        self._flow.set_column_spacing(12)
+        self._flow.set_min_children_per_line(2)
+        self._flow.set_max_children_per_line(8)
+        self._flow.set_margin_start(18)
+        self._flow.set_margin_end(18)
+        self._flow.set_margin_top(16)
+        self._flow.set_margin_bottom(16)
+        self._flow.set_valign(Gtk.Align.START)
+        self._scroll.add(self._flow)
+        right.pack_start(self._scroll, True, True, 0)
+
+        # Dock inferior com preview grande dos 4 estados + Aplicar
+        dock = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=16)
+        dock.get_style_context().add_class("ag-gallery-dock")
+
+        self._dock_preview = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        self._dock_preview.set_valign(Gtk.Align.CENTER)
+        dock.pack_start(self._dock_preview, False, False, 0)
+
+        info_col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        info_col.set_valign(Gtk.Align.CENTER)
+        self._dock_title = Gtk.Label(label="", xalign=0)
+        self._dock_title.get_style_context().add_class("ag-section-title")
+        self._dock_meta = Gtk.Label(label="", xalign=0)
+        self._dock_meta.get_style_context().add_class("ag-subtitle")
+        self._dock_meta.set_ellipsize(Pango.EllipsizeMode.END)
+        info_col.pack_start(self._dock_title, False, False, 0)
+        info_col.pack_start(self._dock_meta, False, False, 0)
+        dock.pack_start(info_col, True, True, 0)
+
+        self._dock_fav_btn = Gtk.Button(label="☆ Favoritar")
+        self._dock_fav_btn.get_style_context().add_class("ag-btn")
+        self._dock_fav_btn.set_valign(Gtk.Align.CENTER)
+        self._dock_fav_btn.connect("clicked", lambda _b: self._toggle_fav())
+        dock.pack_start(self._dock_fav_btn, False, False, 0)
+
+        b_cancel = Gtk.Button(label="Fechar")
+        b_cancel.get_style_context().add_class("ag-btn")
+        b_cancel.set_valign(Gtk.Align.CENTER)
+        b_cancel.connect("clicked", lambda _b: self.destroy())
+        dock.pack_start(b_cancel, False, False, 0)
+
+        b_apply = Gtk.Button(label="Aplicar estilo")
+        b_apply.get_style_context().add_class("ag-btn")
+        b_apply.get_style_context().add_class("ag-btn-primary")
+        b_apply.set_valign(Gtk.Align.CENTER)
+        b_apply.connect("clicked", lambda _b: self._commit_and_close())
+        dock.pack_start(b_apply, False, False, 0)
+        right.pack_start(dock, False, False, 0)
+
+        self._sync_sidebar_and_layout()
+
+    def _sync_sidebar_and_layout(self) -> None:
+        for ck, btn in self._cat_btns.items():
+            ctx = btn.get_style_context()
+            if ck == self._category:
+                ctx.add_class("ag-cat-btn-active")
+            else:
+                ctx.remove_class("ag-cat-btn-active")
+        for lk, btn in self._lay_btns.items():
+            ctx = btn.get_style_context()
+            if lk == self._layout:
+                ctx.add_class("ag-filter-chip-active")
+            else:
+                ctx.remove_class("ag-filter-chip-active")
+
+    def _update_tile_selection(self) -> None:
+        for k, btn in self._tile_btns.items():
+            ctx = btn.get_style_context()
+            if k == self._selected:
+                ctx.add_class("ag-style-card-active")
+            else:
+                ctx.remove_class("ag-style-card-active")
+
+    def _populate_tiles(self) -> None:
+        for child in self._flow.get_children():
+            self._flow.remove(child)
+        self._tile_btns.clear()
+
+        entries = self._filtered_entries()
+        self._count_lbl.set_text(f"{len(entries)} estilos")
+        favs = set(self._favs)
+
+        if not entries:
+            empty = Gtk.Label(label="Nenhum estilo encontrado para esse filtro.")
+            empty.get_style_context().add_class("ag-muted")
+            empty.set_margin_top(32)
+            self._flow.add(empty)
+            self._flow.show_all()
+            return
+
+        for key, title, desc in entries:
+            btn = Gtk.Button()
+            btn.get_style_context().add_class("ag-style-card")
+            btn.set_size_request(214, 138)
+            btn.set_tooltip_text(f"{title} — {desc} (duplo clique aplica)")
+
+            inner = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+
+            stage = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
+            stage.get_style_context().add_class("ag-gallery-stage")
+            stage.set_halign(Gtk.Align.FILL)
+            prev_w = charts.build_style_preview_widget(key)
+            prev_w.set_halign(Gtk.Align.CENTER)
+            prev_w.set_valign(Gtk.Align.CENTER)
+            stage.pack_start(prev_w, True, False, 0)
+            inner.pack_start(stage, True, True, 0)
+
+            meta_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+            title_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4)
+            tl = Gtk.Label(label=title, xalign=0)
+            tl.get_style_context().add_class("ag-compact-name")
+            tl.set_ellipsize(Pango.EllipsizeMode.END)
+            title_row.pack_start(tl, True, True, 0)
+            if key in favs:
+                st = Gtk.Label(label="★", xalign=1)
+                st.get_style_context().add_class("ag-status-warn")
+                title_row.pack_end(st, False, False, 0)
+            dl = Gtk.Label(label=desc, xalign=0)
+            dl.get_style_context().add_class("ag-muted")
+            dl.set_ellipsize(Pango.EllipsizeMode.END)
+            meta_box.pack_start(title_row, False, False, 0)
+            meta_box.pack_start(dl, False, False, 0)
+            inner.pack_start(meta_box, False, False, 0)
+
+            btn.add(inner)
+            btn.connect("clicked", lambda _b, k=key: self._select_style(k))
+            btn.connect("button-press-event", self._on_tile_button_press, key)
+            self._flow.add(btn)
+            self._tile_btns[key] = btn
+
+        self._update_tile_selection()
+        self._flow.show_all()
+
+    def _on_tile_button_press(self, _w: Gtk.Widget, event: Gdk.EventButton, key: str) -> bool:
+        if event.type == Gdk.EventType._2BUTTON_PRESS and event.button == 1:
+            self._selected = key
+            self._commit_and_close()
+            return True
+        return False
+
+    def _refresh_dock(self) -> None:
+        names = {k: (t, d) for k, t, d in constants.CHART_STYLES}
+        cat_names = dict(constants.CHART_CATEGORIES)
+        title, desc = names.get(self._selected, (self._selected, ""))
+        cat_id = constants.CHART_STYLE_CATEGORY.get(self._selected, "")
+        cat_label = cat_names.get(cat_id, cat_id)
+        lay = "Linha" if constants.CHART_STYLE_LAYOUT.get(self._selected) == "row" else "Compacto 44px"
+        self._dock_title.set_text(title)
+        self._dock_meta.set_text(f"{desc}  ·  {cat_label}  ·  {lay}")
+        self._dock_fav_btn.set_label("★ Favorito" if self._selected in self._favs else "☆ Favoritar")
+        _clear_box(self._dock_preview)
+        sample = [
+            ("5h", 78.0, "2h14", "78% OK"),
+            ("Sem", 34.0, "3d05", "34% Alerta"),
+            ("Crit", 12.0, "18m", "12% Critico"),
+            ("Off", None, "", "Sem leitura"),
+        ]
+        self._dock_preview.pack_start(
+            charts.build_group_widget(self._selected, sample, compact=False),
+            False,
+            False,
+            0,
+        )
+        self._dock_preview.show_all()
+
+    def _select_style(self, key: str) -> None:
+        self._selected = key
+        self._update_tile_selection()
+        self._refresh_dock()
+
+    def _pick_category(self, ckey: str) -> None:
+        self._category = ckey
+        self._sync_sidebar_and_layout()
+        self._populate_tiles()
+
+    def _pick_layout(self, lkey: str) -> None:
+        self._layout = lkey
+        self._sync_sidebar_and_layout()
+        self._populate_tiles()
+
+    def _on_search_changed(self, entry: Gtk.SearchEntry) -> None:
+        self._search = entry.get_text().strip()
+        self._populate_tiles()
+
+    def _pick_random(self) -> None:
+        import random
+
+        entries = self._filtered_entries()
+        if not entries:
+            return
+        self._select_style(random.choice(entries)[0])
+
+    def _toggle_fav(self) -> None:
+        if self._selected in self._favs:
+            self._favs.remove(self._selected)
+        else:
+            self._favs.insert(0, self._selected)
+        self._on_favorites_change(list(self._favs))
+        if "fav" in self._cat_btns:
+            row = self._cat_btns["fav"].get_child()
+            if isinstance(row, Gtk.Box):
+                children = row.get_children()
+                if len(children) >= 2 and isinstance(children[1], Gtk.Label):
+                    children[1].set_text(str(len(self._favs)))
+        self._populate_tiles()
+        self._refresh_dock()
+
+    def _commit_and_close(self) -> None:
+        self._on_apply(self._target, self._selected)
+        self.destroy()
+
+
 def format_reset_short(reset_iso: Optional[str]) -> str:
     if not reset_iso:
         return ""
@@ -358,6 +770,7 @@ class CompactTrayPopup(Gtk.Window):
         self.set_type_hint(Gdk.WindowTypeHint.DIALOG)
         self.set_icon(tray.render_tray_pixbuf("ok", 0.85, 64))
         self.get_style_context().add_class("ag-popup")
+        _enable_rgba_visual(self)
 
         self.connect("delete-event", lambda _w, _e: (self.hide(), True)[1])
         self.connect("key-press-event", self._on_key_press)
@@ -815,6 +1228,7 @@ class MainDashboardWindow(Gtk.Window):
         export_path: Path,
         theme_catalog: Dict[str, Any],
         demo_mode: bool = False,
+        on_liquid_glass_change: Optional[Callable[[bool], None]] = None,
     ):
         super().__init__(type=Gtk.WindowType.TOPLEVEL)
         self.on_refresh = on_refresh
@@ -834,6 +1248,7 @@ class MainDashboardWindow(Gtk.Window):
         self.on_check_updates = on_check_updates
         self.on_install_update = on_install_update
         self.on_theme_change = on_theme_change
+        self.on_liquid_glass_change = on_liquid_glass_change
         self.on_quit = on_quit
         self.export_path = export_path
         self.theme_catalog = theme_catalog
@@ -875,6 +1290,10 @@ class MainDashboardWindow(Gtk.Window):
         self._style_live_box: Optional[Gtk.Box] = None
         self._style_live_lbl: Optional[Gtk.Label] = None
         self._style_fav_btn: Optional[Gtk.Button] = None
+        self._style_split_tray_lbl: Optional[Gtk.Label] = None
+        self._style_split_win_lbl: Optional[Gtk.Label] = None
+        self._gallery_win: Optional[MeterGalleryWindow] = None
+        self._glass_chk: Optional[Gtk.CheckButton] = None
         self._last_margins: Dict[str, int] = {}
         self._accounts_main: Optional[Gtk.Box] = None
         self._settings_wrap: Optional[Gtk.Box] = None
@@ -929,8 +1348,8 @@ class MainDashboardWindow(Gtk.Window):
                 self._render_detail_pane()
         return True
 
-    _MAX_ACCOUNTS_WIDTH = 1580
-    _MAX_FORM_WIDTH = 940
+    _MAX_ACCOUNTS_WIDTH = 1480
+    _MAX_FORM_WIDTH = 920
 
     def _compute_cols(self) -> int:
         alloc = self._accounts_scroll.get_allocation()
@@ -1208,7 +1627,7 @@ class MainDashboardWindow(Gtk.Window):
             ("Crit", 12.0, "18m", "12% Critico"),
             ("Off", None, "", "Sem leitura"),
         ]
-        self._style_live_box.pack_start(charts.build_group_widget(cur, sample, compact=True), False, False, 0)
+        self._style_live_box.pack_start(charts.build_group_widget(cur, sample, compact=False), False, False, 0)
         self._style_live_box.show_all()
 
     def _populate_style_grid(self, target: str) -> None:
@@ -1420,13 +1839,19 @@ class MainDashboardWindow(Gtk.Window):
             t_grid.attach(btn, idx % 4, idx // 4, 1, 1)
             self._theme_cards[tid] = btn
         card_theme.pack_start(t_grid, False, False, 0)
+        self._glass_chk = Gtk.CheckButton(
+            label="Vidro Liquido (superficies translucidas, brilho especular e bordas direcionais)"
+        )
+        self._glass_chk.set_active(bool(self._settings.get("liquid_glass", True)))
+        self._glass_chk.connect("toggled", self._on_liquid_glass_toggled)
+        card_theme.pack_start(self._glass_chk, False, False, 0)
         wrap.pack_start(card_theme, False, False, 0)
         self._sync_theme_controls()
 
-        card_style = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        card_style = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
         card_style.get_style_context().add_class("ag-settings-card")
         st_head = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-        st_lbl = Gtk.Label(label=f"Estilo de medidor ({len(constants.CHART_STYLES)} opcoes · preview ao vivo)", xalign=0)
+        st_lbl = Gtk.Label(label=f"Estilo de medidor ({len(constants.CHART_STYLES)} opcoes)", xalign=0)
         st_lbl.get_style_context().add_class("ag-section-title")
         st_head.pack_start(st_lbl, True, True, 0)
         self._style_summary_lbl = Gtk.Label(label="", xalign=1)
@@ -1439,13 +1864,35 @@ class MainDashboardWindow(Gtk.Window):
         self._same_style_chk.connect("toggled", self._on_same_style_toggled)
         card_style.pack_start(self._same_style_chk, False, False, 0)
 
-        # Barra de preview ao vivo com 4 estados (78%, 34%, 12%, --)
-        live_card = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        # Card compacto com preview ao vivo dos 4 estados + botao para abrir a Galeria grande
+        live_card = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=14)
         live_card.get_style_context().add_class("ag-reset-box")
-        live_left = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        live_left = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         self._style_live_lbl = Gtk.Label(label="", xalign=0)
         self._style_live_lbl.get_style_context().add_class("ag-compact-name")
         live_left.pack_start(self._style_live_lbl, False, False, 0)
+
+        self._style_same_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        btn_gallery = Gtk.Button(label=f"Abrir Galeria de Medidores ({len(constants.CHART_STYLES)})")
+        btn_gallery.get_style_context().add_class("ag-btn")
+        btn_gallery.get_style_context().add_class("ag-btn-primary")
+        btn_gallery.set_halign(Gtk.Align.START)
+        btn_gallery.connect("clicked", lambda _b: self._open_style_gallery("same"))
+        self._style_same_box.pack_start(btn_gallery, False, False, 0)
+        live_left.pack_start(self._style_same_box, False, False, 0)
+
+        self._style_split_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        btn_gal_tray = Gtk.Button(label="Galeria: Bandeja")
+        btn_gal_tray.get_style_context().add_class("ag-btn")
+        btn_gal_tray.get_style_context().add_class("ag-btn-primary")
+        btn_gal_tray.connect("clicked", lambda _b: self._open_style_gallery("tray"))
+        self._style_split_box.pack_start(btn_gal_tray, False, False, 0)
+        btn_gal_win = Gtk.Button(label="Galeria: Janela")
+        btn_gal_win.get_style_context().add_class("ag-btn")
+        btn_gal_win.connect("clicked", lambda _b: self._open_style_gallery("win"))
+        self._style_split_box.pack_start(btn_gal_win, False, False, 0)
+        live_left.pack_start(self._style_split_box, False, False, 0)
+
         live_acts = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
         self._style_fav_btn = Gtk.Button(label="☆ Favoritar")
         self._style_fav_btn.get_style_context().add_class("ag-btn")
@@ -1458,94 +1905,13 @@ class MainDashboardWindow(Gtk.Window):
         b_rand.connect("clicked", lambda _b: self._on_pick_random_style())
         live_acts.pack_start(b_rand, False, False, 0)
         live_left.pack_start(live_acts, False, False, 0)
+
         live_card.pack_start(live_left, True, True, 0)
         self._style_live_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
         self._style_live_box.set_valign(Gtk.Align.CENTER)
         live_card.pack_end(self._style_live_box, False, False, 0)
         card_style.pack_start(live_card, False, False, 0)
-
-        # Filtro de layout + busca
-        lay_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
-        self._style_layout_btns.clear()
-        for lkey, llabel in (("all", "Todos"), ("side", "44px"), ("row", "Linha")):
-            lb = Gtk.Button(label=llabel)
-            lb.get_style_context().add_class("ag-filter-chip")
-            lb.connect("clicked", lambda _b, k=lkey: self._on_pick_style_layout(k))
-            lay_row.pack_start(lb, False, False, 0)
-            self._style_layout_btns[lkey] = lb
-
-        self._style_search_entry = Gtk.SearchEntry()
-        self._style_search_entry.set_placeholder_text("Buscar por nome, ID ou tema (ex.: aviao, rpg, saturno)...")
-        self._style_search_entry.get_style_context().add_class("ag-search")
-        self._style_search_entry.connect("search-changed", self._on_style_search_changed)
-        lay_row.pack_start(self._style_search_entry, True, True, 0)
-        card_style.pack_start(lay_row, False, False, 0)
-
-        cat_flow = Gtk.FlowBox()
-        cat_flow.set_selection_mode(Gtk.SelectionMode.NONE)
-        cat_flow.set_row_spacing(5)
-        cat_flow.set_column_spacing(5)
-        cat_flow.set_max_children_per_line(10)
-        self._style_cat_btns.clear()
-        extra_cats = (
-            ("fav", f"Favoritos ({len(self._settings.get('favorite_chart_styles') or [])})"),
-            ("recent", f"Recentes ({len(self._settings.get('recent_chart_styles') or [])})"),
-            ("recommended", f"Recomendados ({len(constants.RECOMMENDED_CHART_STYLES)})"),
-        )
-        for ckey, clabel in extra_cats:
-            cb = Gtk.Button(label=clabel)
-            cb.get_style_context().add_class("ag-filter-chip")
-            cb.connect("clicked", lambda _b, k=ckey: self._on_pick_style_category(k))
-            cat_flow.add(cb)
-            self._style_cat_btns[ckey] = cb
-        for ckey, clabel in constants.CHART_CATEGORIES:
-            cnt = len(constants.CHART_STYLES) if ckey == "all" else sum(
-                1 for k, _, _ in constants.CHART_STYLES if constants.CHART_STYLE_CATEGORY.get(k) == ckey
-            )
-            cb = Gtk.Button(label=f"{clabel} ({cnt})")
-            cb.get_style_context().add_class("ag-filter-chip")
-            cb.connect("clicked", lambda _b, k=ckey: self._on_pick_style_category(k))
-            cat_flow.add(cb)
-            self._style_cat_btns[ckey] = cb
-        card_style.pack_start(cat_flow, False, False, 0)
-        self._sync_style_cat_buttons()
-
-        pager = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-        self._style_prev_btn = Gtk.Button(label="< Anterior")
-        self._style_prev_btn.get_style_context().add_class("ag-btn")
-        self._style_prev_btn.get_style_context().add_class("ag-btn-small")
-        self._style_prev_btn.connect("clicked", lambda _b: self._on_style_page_delta(-1))
-        pager.pack_start(self._style_prev_btn, False, False, 0)
-        self._style_pager_lbl = Gtk.Label(label="", xalign=0.5)
-        self._style_pager_lbl.get_style_context().add_class("ag-compact-sub")
-        pager.pack_start(self._style_pager_lbl, True, True, 0)
-        self._style_next_btn = Gtk.Button(label="Proxima >")
-        self._style_next_btn.get_style_context().add_class("ag-btn")
-        self._style_next_btn.get_style_context().add_class("ag-btn-small")
-        self._style_next_btn.connect("clicked", lambda _b: self._on_style_page_delta(1))
-        pager.pack_end(self._style_next_btn, False, False, 0)
-        card_style.pack_start(pager, False, False, 0)
         self._refresh_live_preview()
-        _tot = len(self._filtered_style_entries())
-        _tp = max(1, (_tot + self._style_page_size - 1) // self._style_page_size)
-        self._style_pager_lbl.set_text(f"Pagina 1/{_tp}  ({_tot} estilos)")
-        self._style_prev_btn.set_sensitive(False)
-        self._style_next_btn.set_sensitive(_tp > 1)
-
-        self._style_same_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
-        self._style_same_box.pack_start(self._build_style_grid("same"), False, False, 0)
-        card_style.pack_start(self._style_same_box, False, False, 0)
-
-        self._style_split_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
-        lbl_tr = Gtk.Label(label="Popup do system tray", xalign=0)
-        lbl_tr.get_style_context().add_class("ag-subtitle")
-        self._style_split_box.pack_start(lbl_tr, False, False, 0)
-        self._style_split_box.pack_start(self._build_style_grid("tray"), False, False, 0)
-        lbl_wn = Gtk.Label(label="Janela principal", xalign=0)
-        lbl_wn.get_style_context().add_class("ag-subtitle")
-        self._style_split_box.pack_start(lbl_wn, False, False, 0)
-        self._style_split_box.pack_start(self._build_style_grid("win"), False, False, 0)
-        card_style.pack_start(self._style_split_box, False, False, 0)
         wrap.pack_start(card_style, False, False, 0)
 
         card_col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
@@ -1718,8 +2084,10 @@ class MainDashboardWindow(Gtk.Window):
         if self._settings.get("window_chart_style") != "table":
             self._table_header.hide()
         if self._release_info and self._release_info.has_update:
+            self._ota_install_btn.set_no_show_all(False)
             self._ota_install_btn.show_all()
             if self._release_info.notes:
+                self._ota_notes_lbl.set_no_show_all(False)
                 self._ota_notes_lbl.show()
         else:
             self._ota_install_btn.hide()
@@ -1767,6 +2135,40 @@ class MainDashboardWindow(Gtk.Window):
         self._settings["appearance_mode"] = mode
         self._sync_theme_controls()
         self.queue_draw()
+
+    def _on_liquid_glass_toggled(self, chk: Gtk.CheckButton) -> None:
+        enabled = chk.get_active()
+        self._settings["liquid_glass"] = enabled
+        if self.on_liquid_glass_change is not None:
+            self.on_liquid_glass_change(enabled)
+        else:
+            self.on_settings_change({"liquid_glass": enabled})
+        self.queue_draw()
+
+    def _open_style_gallery(self, target: str) -> None:
+        if self._gallery_win is not None:
+            try:
+                self._gallery_win.destroy()
+            except Exception:
+                pass
+        cur_key = str(
+            self._settings.get("tray_chart_style" if target == "tray" else "window_chart_style", "circular")
+        )
+
+        def _on_favs(next_favs: List[str]) -> None:
+            self._settings["favorite_chart_styles"] = next_favs
+            self.on_settings_change({"favorite_chart_styles": next_favs})
+            self._refresh_live_preview()
+
+        self._gallery_win = MeterGalleryWindow(
+            self,
+            target=target,
+            current_style=cur_key,
+            favorite_styles=list(self._settings.get("favorite_chart_styles") or []),
+            recent_styles=list(self._settings.get("recent_chart_styles") or []),
+            on_apply=self._on_pick_style,
+            on_favorites_change=_on_favs,
+        )
 
     def _sync_style_visibility(self) -> None:
         same = bool(self._settings.get("same_chart_style", True))
@@ -1998,9 +2400,12 @@ class MainDashboardWindow(Gtk.Window):
         if self._release_info and self._release_info.has_update:
             self._sidebar_ota_lbl.set_text(f"Nova versao: v{self._release_info.version}")
             self._ota_install_btn.set_sensitive(not busy and bool(self._release_info.deb_url))
+            self._ota_install_btn.set_no_show_all(False)
             self._ota_install_btn.show_all()
             if self._release_info.notes:
-                self._ota_notes_lbl.set_text(self._release_info.notes[:480])
+                clean_notes = self._release_info.notes.replace("\\n", "\n")
+                self._ota_notes_lbl.set_text(clean_notes[:480])
+                self._ota_notes_lbl.set_no_show_all(False)
                 self._ota_notes_lbl.show()
         else:
             self._sidebar_ota_lbl.set_text("")

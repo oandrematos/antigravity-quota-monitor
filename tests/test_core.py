@@ -670,6 +670,79 @@ class TestV15FiftyChartStyles(unittest.TestCase):
             os.utime(ga, (3000, 3000))
             self.assertEqual(local_detect.detect_local_antigravity_email(gdir), "old@example.com")
 
+    def test_ota_install_button_and_gallery_actually_visible(self) -> None:
+        import gi
+        import tempfile
+
+        gi.require_version("Gtk", "3.0")
+        from gi.repository import Gtk
+        from ag_quota import themes, ui, updater
+
+        if not Gtk.init_check()[0]:
+            self.skipTest("Sem display GTK disponivel")
+
+        tm = themes.ThemeManager(theme_id="cupertino", mode="dark", liquid_glass=True)
+        noop = lambda *a, **k: None
+        win = ui.MainDashboardWindow(
+            on_refresh=noop,
+            on_refresh_one=noop,
+            on_add_account=noop,
+            on_cancel_oauth=noop,
+            on_import_local=noop,
+            on_import_codex=noop,
+            on_remove_account=noop,
+            on_set_label=noop,
+            on_set_account_meta=noop,
+            on_export_vault=noop,
+            on_import_vault=noop,
+            on_settings_change=noop,
+            on_open_quotas_json=noop,
+            on_open_popup=noop,
+            on_check_updates=noop,
+            on_install_update=noop,
+            on_theme_change=noop,
+            on_liquid_glass_change=noop,
+            on_quit=noop,
+            initial_settings={"theme_id": "cupertino", "appearance_mode": "dark", "liquid_glass": True},
+            export_path=Path(tempfile.gettempdir()) / "test_quotas.json",
+            theme_catalog=tm.catalog,
+            demo_mode=True,
+        )
+        win.present_page("about")
+        rel = updater.ReleaseInfo(
+            tag="v9.9.9",
+            version="9.9.9",
+            name="v9.9.9",
+            published_at="2026-12-28T12:00:00Z",
+            html_url="https://example.com",
+            deb_url="https://example.com/app.deb",
+            deb_name="app.deb",
+            deb_size=163840,
+            checksums_url="https://example.com/SHA256SUMS.txt",
+            notes="Linha 1\\nLinha 2",
+            has_update=True,
+        )
+        win.set_ota_status("Nova versao disponivel: v9.9.9", busy=False, release=rel)
+        self.assertTrue(win._ota_install_btn.get_visible(), "Botao Baixar e instalar precisa estar visivel!")
+        self.assertFalse(win._ota_install_btn.get_no_show_all(), "no_show_all precisa ser False ao exibir!")
+        child = win._ota_install_btn.get_child()
+        self.assertIsNotNone(child)
+        self.assertTrue(child.get_visible(), "Texto do botao OTA precisa estar visivel!")
+        self.assertTrue(win._ota_install_btn.get_sensitive())
+        self.assertIn("\n", win._ota_notes_lbl.get_text())
+        self.assertNotIn("\\n", win._ota_notes_lbl.get_text())
+
+        # Testa abertura da galeria grande redimensionavel
+        win._open_style_gallery("same")
+        gal = win._gallery_win
+        self.assertIsNotNone(gal)
+        self.assertTrue(gal.get_resizable())
+        self.assertGreaterEqual(gal.get_default_size().width, 1000)
+        gal._search_entry.set_text("saturno")
+        self.assertGreaterEqual(len(gal._filtered_entries()), 1)
+        gal.destroy()
+        win.destroy()
+
 
 if __name__ == "__main__":
     unittest.main()

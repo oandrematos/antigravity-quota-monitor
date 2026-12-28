@@ -168,8 +168,8 @@ def resolve_palette(catalog: Dict[str, Any], theme_id: str, mode: str) -> Tuple[
     return pal, variant
 
 
-def build_gtk_css(palette: Dict[str, str], variant: str) -> str:
-    """Gera CSS GTK 3 completo com contraste WCAG AA preservado em todas as 16 variantes."""
+def build_gtk_css(palette: Dict[str, str], variant: str, *, liquid_glass: bool = True) -> str:
+    """Gera CSS GTK 3 completo com acabamento Liquid Glass (ou Tier 0 solido) e contraste WCAG AA."""
     is_light = variant == "light"
     bg_root = palette["bg_root"]
     bg_sidebar = palette["bg_sidebar"]
@@ -187,12 +187,58 @@ def build_gtk_css(palette: Dict[str, str], variant: str) -> str:
     warn = palette["warn"]
     crit = palette["crit"]
 
-    bg_card_hi = _blend_hex(fg, 0.05, bg_card)
+    bg_card_hi = _blend_hex(fg, 0.06, bg_card)
     bg_table_alt = _blend_hex(fg, 0.03, bg_card)
     bg_err_card = _blend_hex(crit, 0.09 if is_light else 0.14, bg_card)
     accent_hover = _blend_hex("#000000", 0.15, accent) if is_light else _blend_hex("#000000", 0.22, accent)
     border_soft = hex_to_rgba_css(fg, 0.10 if is_light else 0.12)
-    border_std = hex_to_rgba_css(fg, 0.18 if is_light else 0.20)
+    border_std = hex_to_rgba_css(fg, 0.16 if is_light else 0.18)
+
+    # Tokens Liquid Glass direcionais (-45 deg key light + bounce sutil, sem borda plana uniforme).
+    if liquid_glass:
+        # Base opaca profunda com malha radial luminosa para o vidro translucido dos cards
+        # ter cor/profundidade real por tras (sem vazar fundo branco do SO nem matar contraste).
+        deep_base = _blend_hex("#0f172a", 0.35, bg_root) if not is_light else _blend_hex("#e2e8f0", 0.30, bg_root)
+        glass_base = _blend_hex("#94a3b8", 0.09, bg_card) if (not is_light and bg_card.lower() in ("#000000", "#08090a", "#121212")) else bg_card
+        win_bg = deep_base
+        popup_bg = hex_to_rgba_css(glass_base, 0.88 if not is_light else 0.90)
+        sidebar_bg = hex_to_rgba_css(_blend_hex(fg, 0.02, bg_sidebar), 0.72 if not is_light else 0.80)
+        card_bg = hex_to_rgba_css(glass_base, 0.58 if not is_light else 0.76)
+        card_best_bg = hex_to_rgba_css(bg_best, 0.68 if not is_light else 0.84)
+        ctrl_bg = hex_to_rgba_css(bg_control, 0.66 if not is_light else 0.82)
+        sheen_top = "rgba(255,255,255,0.10)" if not is_light else "rgba(255,255,255,0.78)"
+        sheen_mid = "rgba(255,255,255,0.028)" if not is_light else "rgba(255,255,255,0.28)"
+        card_sheen = f"background-image: linear-gradient(180deg, {sheen_top} 0%, {sheen_mid} 38%, rgba(255,255,255,0.0) 100%);"
+        rim_top = "rgba(255,255,255,0.28)" if not is_light else "rgba(255,255,255,0.94)"
+        rim_side = "rgba(255,255,255,0.11)" if not is_light else "rgba(15,23,42,0.11)"
+        rim_bot = "rgba(0,0,0,0.48)" if not is_light else "rgba(15,23,42,0.14)"
+        card_shadow = "box-shadow: inset 0 1px 0 rgba(255,255,255,0.16), 0 10px 28px rgba(0,0,0,0.34);" if not is_light else "box-shadow: inset 0 1px 0 rgba(255,255,255,0.92), 0 6px 20px rgba(15,23,42,0.08);"
+        btn_sheen = f"background-image: linear-gradient(180deg, {'rgba(255,255,255,0.13)' if not is_light else 'rgba(255,255,255,0.88)'} 0%, rgba(255,255,255,0.0) 100%);"
+        card_hover_bg = hex_to_rgba_css(_blend_hex(fg, 0.10, glass_base), 0.72 if not is_light else 0.92)
+        tile_bg = hex_to_rgba_css(_blend_hex(fg, 0.03, glass_base), 0.56 if not is_light else 0.76)
+        root_pane_bg = "transparent"
+        nav_active_bg = hex_to_rgba_css(accent, 0.92)
+        nav_active_rim = hex_to_rgba_css(ring, 0.62)
+        dock_bg = hex_to_rgba_css(glass_base, 0.78 if not is_light else 0.90)
+    else:
+        win_bg = bg_root
+        popup_bg = bg_root
+        sidebar_bg = bg_sidebar
+        card_bg = bg_card
+        card_best_bg = bg_best
+        ctrl_bg = bg_control
+        card_sheen = "background-image: none;"
+        rim_top = border_soft
+        rim_side = border_soft
+        rim_bot = border_soft
+        card_shadow = "box-shadow: none;"
+        btn_sheen = "background-image: none;"
+        card_hover_bg = bg_card_hi
+        tile_bg = bg_root
+        root_pane_bg = bg_root
+        nav_active_bg = accent
+        nav_active_rim = hex_to_rgba_css(ring, 0.52)
+        dock_bg = bg_sidebar
 
     ok_bg = hex_to_rgba_css(ok, 0.14)
     warn_bg = hex_to_rgba_css(warn, 0.14)
@@ -204,24 +250,44 @@ def build_gtk_css(palette: Dict[str, str], variant: str) -> str:
     warn_text = warn if is_light else _blend_hex("#ffffff", 0.30, warn)
     crit_text = crit if is_light else _blend_hex("#ffffff", 0.32, crit)
     link_fg = accent if is_light else ring
-    banner_bg = hex_to_rgba_css(accent, 0.12 if is_light else 0.22)
-    scroll_thumb = hex_to_rgba_css(fg, 0.25 if is_light else 0.30)
-    scroll_thumb_hi = hex_to_rgba_css(fg, 0.42 if is_light else 0.50)
+    banner_bg = hex_to_rgba_css(accent, 0.14 if is_light else 0.24)
+    scroll_thumb = hex_to_rgba_css(fg, 0.24 if is_light else 0.28)
+    scroll_thumb_hi = hex_to_rgba_css(fg, 0.42 if is_light else 0.48)
+    ambient_grad = (
+        f"background-image: radial-gradient(circle at 12% 10%, {hex_to_rgba_css(ring, 0.24 if not is_light else 0.14)} 0%, transparent 40%), "
+        f"radial-gradient(circle at 88% 85%, {hex_to_rgba_css(ok, 0.18 if not is_light else 0.12)} 0%, transparent 42%), "
+        f"radial-gradient(circle at 52% 42%, {hex_to_rgba_css(accent, 0.16 if not is_light else 0.10)} 0%, transparent 50%);"
+        if liquid_glass
+        else "background-image: none;"
+    )
 
     return f"""
-window.ag-popup,
-window.ag-window {{
-    background-color: {bg_root};
+window.ag-popup {{
+    background-color: transparent;
     color: {fg};
-    font-family: "Ubuntu", "Cantarell", sans-serif;
+    font-family: "Ubuntu", "Cantarell", "Inter", sans-serif;
+    font-size: 13px;
+}}
+
+window.ag-window,
+window.ag-gallery-window {{
+    background-color: {win_bg};
+    {ambient_grad}
+    color: {fg};
+    font-family: "Ubuntu", "Cantarell", "Inter", sans-serif;
     font-size: 13px;
 }}
 
 .ag-popup-root {{
-    background-color: {bg_root};
-    border: 1px solid {border_std};
-    border-radius: 10px;
-    padding: 8px 10px 6px 10px;
+    background-color: {popup_bg};
+    {card_sheen}
+    border-top: 1px solid {rim_top};
+    border-left: 1px solid {rim_side};
+    border-right: 1px solid {rim_side};
+    border-bottom: 1px solid {rim_bot};
+    border-radius: 16px;
+    padding: 10px 12px 8px 12px;
+    {card_shadow}
 }}
 
 .ag-popup-header {{
@@ -248,19 +314,23 @@ window.ag-window {{
 }}
 
 .ag-compact-row {{
-    background-color: {bg_card};
-    border: 1px solid {border_soft};
-    border-radius: 8px;
-    padding: 5px 8px 5px 10px;
-    margin-bottom: 4px;
+    background-color: {card_bg};
+    {card_sheen}
+    border-top: 1px solid {rim_top};
+    border-left: 1px solid {rim_side};
+    border-right: 1px solid {rim_side};
+    border-bottom: 1px solid {rim_bot};
+    border-radius: 11px;
+    padding: 6px 9px 6px 10px;
+    margin-bottom: 5px;
 }}
 
 .ag-compact-row:hover {{
-    background-color: {bg_card_hi};
+    background-color: {card_hover_bg};
 }}
 
 .ag-compact-row-best {{
-    background-color: {bg_best};
+    background-color: {card_best_bg};
     border-color: {best_border};
     border-left: 3px solid {ring};
 }}
@@ -272,7 +342,7 @@ window.ag-window {{
 }}
 
 .ag-compact-table-row {{
-    background-color: {bg_card};
+    background-color: {card_bg};
     border-bottom: 1px solid {border_soft};
     border-radius: 0;
     padding: 4px 8px 4px 10px;
@@ -284,7 +354,7 @@ window.ag-window {{
 }}
 
 .ag-compact-table-row-best {{
-    background-color: {bg_best};
+    background-color: {card_best_bg};
     border-left: 3px solid {ring};
 }}
 
@@ -295,7 +365,7 @@ window.ag-window {{
 }}
 
 .ag-compact-sub {{
-    font-size: 10px;
+    font-size: 10.5px;
     color: {fg_sec};
 }}
 
@@ -305,15 +375,16 @@ window.ag-window {{
 .ag-status-muted {{ color: {fg_muted}; font-weight: 600; }}
 
 .ag-popup-footer {{
-    padding-top: 6px;
+    padding-top: 7px;
     margin-top: 2px;
     border-top: 1px solid {border_soft};
 }}
 
 .ag-sidebar {{
-    background-color: {bg_sidebar};
-    border-right: 1px solid {border_soft};
-    padding: 14px 10px;
+    background-color: {sidebar_bg};
+    {card_sheen}
+    border-right: 1px solid {rim_side};
+    padding: 16px 12px;
 }}
 
 .ag-brand-title {{
@@ -331,44 +402,49 @@ button.ag-nav-btn {{
     background-image: none;
     background-color: transparent;
     border: 1px solid transparent;
-    border-radius: 8px;
+    border-radius: 10px;
     color: {fg_sec};
-    padding: 8px 10px;
+    padding: 8px 12px;
     font-size: 12.5px;
     font-weight: 600;
     box-shadow: none;
 }}
 
 button.ag-nav-btn:hover {{
-    background-color: {bg_card_hi};
+    background-color: {hex_to_rgba_css(fg, 0.07)};
     color: {fg};
 }}
 
 button.ag-nav-btn-active {{
-    background-color: {accent};
-    border-color: {best_border};
+    background-color: {nav_active_bg};
+    {btn_sheen}
+    border-top: 1px solid {rim_top};
+    border-left: 1px solid {nav_active_rim};
+    border-right: 1px solid {nav_active_rim};
+    border-bottom: 1px solid {hex_to_rgba_css('#000000', 0.25)};
     color: {accent_fg};
+    box-shadow: 0 3px 10px {hex_to_rgba_css(accent, 0.35)};
 }}
 
 .ag-main-pane {{
-    background-color: {bg_root};
-    padding: 16px 18px;
+    background-color: {root_pane_bg};
+    padding: 18px 22px;
 }}
 
 .ag-page-title {{
-    font-size: 18px;
+    font-size: 20px;
     font-weight: 700;
     color: {fg};
 }}
 
 .ag-section-title {{
-    font-size: 13px;
+    font-size: 13.5px;
     font-weight: 700;
     color: {fg};
 }}
 
 .ag-subtitle {{
-    font-size: 11px;
+    font-size: 11.5px;
     color: {fg_sec};
 }}
 
@@ -378,29 +454,40 @@ button.ag-nav-btn-active {{
 }}
 
 .ag-best-strip {{
-    background-color: {bg_best};
-    border: 1px solid {best_border};
+    background-color: {card_best_bg};
+    {card_sheen}
+    border-top: 1px solid {rim_top};
+    border-right: 1px solid {best_border};
+    border-bottom: 1px solid {rim_bot};
     border-left: 3px solid {ring};
-    border-radius: 8px;
-    padding: 8px 12px;
+    border-radius: 12px;
+    padding: 9px 14px;
     margin-bottom: 10px;
+    {card_shadow}
 }}
 
 .ag-card {{
-    background-color: {bg_card};
-    border: 1px solid {border_soft};
-    border-radius: 10px;
-    padding: 11px 12px;
+    background-color: {card_bg};
+    {card_sheen}
+    border-top: 1px solid {rim_top};
+    border-left: 1px solid {rim_side};
+    border-right: 1px solid {rim_side};
+    border-bottom: 1px solid {rim_bot};
+    border-radius: 14px;
+    padding: 12px 14px;
+    {card_shadow}
 }}
 
 .ag-card-best {{
-    background-color: {bg_best};
-    border: 1px solid {best_border};
+    background-color: {card_best_bg};
+    border-top-color: {hex_to_rgba_css('#ffffff', 0.32 if not is_light else 0.95)};
+    border-right-color: {best_border};
     border-left: 3px solid {ring};
 }}
 
 .ag-card-selected {{
     border-color: {ring};
+    box-shadow: 0 0 0 1px {best_border}, 0 8px 24px rgba(0,0,0,0.28);
 }}
 
 .ag-card-err {{
@@ -409,53 +496,125 @@ button.ag-nav-btn-active {{
 }}
 
 .ag-reset-box {{
-    background-color: {bg_root};
-    border: 1px solid {border_soft};
-    border-radius: 8px;
-    padding: 6px 10px;
+    background-color: {hex_to_rgba_css(bg_root, 0.46 if liquid_glass else 1.0)};
+    border-top: 1px solid {rim_side};
+    border-left: 1px solid {border_soft};
+    border-right: 1px solid {border_soft};
+    border-bottom: 1px solid {rim_bot};
+    border-radius: 10px;
+    padding: 8px 12px;
 }}
 
 .ag-detail-pane {{
-    background-color: {bg_sidebar};
-    border-left: 1px solid {border_soft};
-    padding: 14px;
+    background-color: {sidebar_bg};
+    {card_sheen}
+    border-left: 1px solid {rim_side};
+    padding: 16px;
 }}
 
 .ag-settings-card {{
-    background-color: {bg_card};
-    border: 1px solid {border_soft};
+    background-color: {card_bg};
+    {card_sheen}
+    border-top: 1px solid {rim_top};
+    border-left: 1px solid {rim_side};
+    border-right: 1px solid {rim_side};
+    border-bottom: 1px solid {rim_bot};
+    border-radius: 15px;
+    padding: 16px 18px;
+    margin-bottom: 14px;
+    {card_shadow}
+}}
+
+/* Galeria de medidores (popup grande e redimensionavel) */
+.ag-gallery-sidebar {{
+    background-color: {sidebar_bg};
+    {card_sheen}
+    border-right: 1px solid {rim_side};
+    padding: 14px 10px;
+}}
+
+.ag-gallery-toolbar {{
+    background-color: {dock_bg};
+    {card_sheen}
+    border-bottom: 1px solid {rim_side};
+    padding: 12px 18px;
+}}
+
+.ag-gallery-dock {{
+    background-color: {dock_bg};
+    {card_sheen}
+    border-top: 1px solid {rim_top};
+    padding: 12px 20px;
+}}
+
+.ag-gallery-stage {{
+    background-color: {hex_to_rgba_css(bg_root, 0.50 if liquid_glass else 1.0)};
     border-radius: 10px;
-    padding: 14px 16px;
-    margin-bottom: 12px;
+    border-top: 1px solid {border_soft};
+    border-bottom: 1px solid {rim_side};
+    padding: 10px 8px;
 }}
 
 button.ag-style-card {{
-    background-image: none;
-    background-color: {bg_root};
-    border: 1px solid {border_soft};
-    border-radius: 10px;
-    padding: 10px;
+    background-color: {tile_bg};
+    {card_sheen}
+    border-top: 1px solid {rim_top};
+    border-left: 1px solid {rim_side};
+    border-right: 1px solid {rim_side};
+    border-bottom: 1px solid {rim_bot};
+    border-radius: 13px;
+    padding: 11px 12px;
     color: {fg};
     box-shadow: none;
 }}
 
 button.ag-style-card:hover {{
-    background-color: {bg_card_hi};
-    border-color: {border_std};
+    background-color: {card_hover_bg};
+    border-top-color: {hex_to_rgba_css('#ffffff', 0.34 if not is_light else 0.95)};
+    border-left-color: {border_std};
+    border-right-color: {border_std};
 }}
 
 button.ag-style-card-active {{
-    background-color: {bg_best};
-    border: 2px solid {ring};
+    background-color: {card_best_bg};
+    border: 1.5px solid {ring};
+    box-shadow: 0 0 0 1px {best_border}, 0 6px 18px {hex_to_rgba_css(ring, 0.18)};
+}}
+
+button.ag-cat-btn {{
+    background-image: none;
+    background-color: transparent;
+    border: 1px solid transparent;
+    border-radius: 9px;
+    color: {fg_sec};
+    padding: 6px 10px;
+    font-size: 12px;
+    font-weight: 500;
+    box-shadow: none;
+}}
+
+button.ag-cat-btn:hover {{
+    background-color: {hex_to_rgba_css(fg, 0.06)};
+    color: {fg};
+}}
+
+button.ag-cat-btn-active {{
+    background-color: {hex_to_rgba_css(ring, 0.16)};
+    border-top: 1px solid {rim_top};
+    border-left: 1px solid {best_border};
+    border-right: 1px solid {best_border};
+    border-bottom: 1px solid {hex_to_rgba_css(ring, 0.28)};
+    color: {fg};
+    font-weight: 700;
 }}
 
 .ag-chip {{
-    border-radius: 6px;
-    padding: 2px 8px;
+    border-radius: 999px;
+    padding: 2px 9px;
     min-height: 18px;
     font-size: 10.5px;
     font-weight: 600;
-    background-color: {bg_control};
+    background-color: {ctrl_bg};
     color: {fg_sec};
     border: 1px solid {border_soft};
 }}
@@ -464,36 +623,43 @@ button.ag-style-card-active {{
 .ag-chip-warn {{ background-color: {warn_bg}; color: {warn_text}; border-color: {hex_to_rgba_css(warn, 0.35)}; }}
 .ag-chip-err {{ background-color: {crit_bg}; color: {crit_text}; border-color: {hex_to_rgba_css(crit, 0.35)}; }}
 .ag-chip-best {{ background-color: {best_chip_bg}; color: {best_chip_fg}; border-color: {best_border}; }}
-.ag-chip-plan {{ background-color: {bg_control}; color: {fg}; border-color: {border_std}; }}
+.ag-chip-plan {{ background-color: {ctrl_bg}; color: {fg}; border-color: {border_std}; }}
 
 button.ag-filter-chip {{
-    background-image: none;
-    background-color: {bg_card};
-    border: 1px solid {border_std};
-    border-radius: 6px;
+    background-color: {card_bg};
+    {btn_sheen}
+    border-top: 1px solid {rim_top};
+    border-left: 1px solid {rim_side};
+    border-right: 1px solid {rim_side};
+    border-bottom: 1px solid {rim_bot};
+    border-radius: 999px;
     color: {fg_sec};
-    padding: 3px 9px;
-    font-size: 11px;
+    padding: 4px 12px;
+    font-size: 11.5px;
     font-weight: 600;
     box-shadow: none;
 }}
 
 button.ag-filter-chip:hover {{
-    background-color: {bg_card_hi};
+    background-color: {card_hover_bg};
     color: {fg};
 }}
 
 button.ag-filter-chip-active {{
-    background-color: {accent};
+    background-color: {nav_active_bg};
+    {btn_sheen}
+    border-top-color: {rim_top};
     border-color: {ring};
     color: {accent_fg};
 }}
 
 .ag-banner {{
     background-color: {banner_bg};
+    {card_sheen}
+    border-top: 1px solid {rim_top};
     border: 1px solid {best_border};
-    border-radius: 8px;
-    padding: 7px 10px;
+    border-radius: 12px;
+    padding: 8px 12px;
     margin-bottom: 8px;
 }}
 
@@ -508,26 +674,34 @@ button.ag-filter-chip-active {{
 }}
 
 button.ag-btn {{
-    background-image: none;
-    background-color: {bg_control};
-    border: 1px solid {border_std};
-    border-radius: 8px;
+    background-color: {ctrl_bg};
+    {btn_sheen}
+    border-top: 1px solid {rim_top};
+    border-left: 1px solid {rim_side};
+    border-right: 1px solid {rim_side};
+    border-bottom: 1px solid {rim_bot};
+    border-radius: 10px;
     color: {fg};
-    padding: 5px 10px;
+    padding: 6px 12px;
     font-size: 12px;
     font-weight: 600;
     box-shadow: none;
 }}
 
 button.ag-btn:hover {{
-    background-color: {bg_card_hi};
-    border-color: {border};
+    background-color: {card_hover_bg};
+    border-top-color: {hex_to_rgba_css('#ffffff', 0.34 if not is_light else 0.95)};
 }}
 
 button.ag-btn-primary {{
-    background-color: {accent};
-    border-color: {ring};
+    background-color: {nav_active_bg};
+    {btn_sheen}
+    border-top: 1px solid {hex_to_rgba_css('#ffffff', 0.38)};
+    border-left-color: {nav_active_rim};
+    border-right-color: {nav_active_rim};
+    border-bottom-color: {hex_to_rgba_css('#000000', 0.25)};
     color: {accent_fg};
+    box-shadow: 0 3px 12px {hex_to_rgba_css(accent, 0.34)};
 }}
 
 button.ag-btn-primary:hover {{
@@ -541,23 +715,24 @@ button.ag-btn-danger {{
 }}
 
 button.ag-btn-small {{
-    padding: 3px 8px;
+    padding: 4px 10px;
     font-size: 11px;
-    border-radius: 6px;
+    border-radius: 8px;
 }}
 
 button.ag-btn-icon {{
     padding: 3px;
     min-width: 28px;
     min-height: 28px;
-    border-radius: 6px;
+    border-radius: 8px;
 }}
 
 button.ag-btn-ghost {{
+    background-image: none;
     background-color: transparent;
     border-color: transparent;
     color: {fg_sec};
-    padding: 3px 7px;
+    padding: 4px 8px;
 }}
 
 button.ag-btn-ghost:hover {{
@@ -589,12 +764,13 @@ button.ag-btn-ghost.ag-btn-icon {{
 }}
 
 .ag-chip-role {{
-    background-color: {bg_control};
+    background-color: {ctrl_bg};
     border: 1px solid {border_std};
     color: {fg_sec};
 }}
 
 button.ag-link-btn {{
+    background-image: none;
     background-color: transparent;
     border-color: transparent;
     color: {link_fg};
@@ -608,22 +784,29 @@ button.ag-link-btn:hover {{
 }}
 
 entry.ag-search {{
-    background-color: {bg_card};
-    border: 1px solid {border_std};
-    border-radius: 8px;
+    background-color: {ctrl_bg};
+    {card_sheen}
+    border-top: 1px solid {rim_side};
+    border-left: 1px solid {border_soft};
+    border-right: 1px solid {border_soft};
+    border-bottom: 1px solid {rim_top};
+    border-radius: 10px;
     color: {fg};
-    padding: 4px 8px;
-    min-height: 28px;
-    font-size: 12px;
+    padding: 5px 10px;
+    min-height: 30px;
+    font-size: 12.5px;
 }}
 
 combobox button.combo {{
-    background-image: none;
-    background-color: {bg_card};
-    border: 1px solid {border_std};
-    border-radius: 8px;
+    background-color: {ctrl_bg};
+    {btn_sheen}
+    border-top: 1px solid {rim_top};
+    border-left: 1px solid {rim_side};
+    border-right: 1px solid {rim_side};
+    border-bottom: 1px solid {rim_bot};
+    border-radius: 9px;
     color: {fg};
-    padding: 3px 8px;
+    padding: 4px 10px;
     min-height: 28px;
     font-size: 12px;
     box-shadow: none;
@@ -632,6 +815,7 @@ combobox button.combo {{
 button.ag-btn:focus,
 button.ag-nav-btn:focus,
 button.ag-style-card:focus,
+button.ag-cat-btn:focus,
 button.ag-filter-chip:focus,
 entry.ag-search:focus,
 combobox button.combo:focus,
@@ -655,7 +839,7 @@ checkbutton:focus {{
     font-size: 9.5px;
     font-weight: 700;
     color: {fg_muted};
-    letter-spacing: 0.3px;
+    letter-spacing: 0.35px;
 }}
 
 .ag-model-row {{
@@ -665,9 +849,9 @@ checkbutton:focus {{
 }}
 
 .ag-empty {{
-    background-color: {bg_card};
+    background-color: {card_bg};
     border: 1px dashed {border_std};
-    border-radius: 10px;
+    border-radius: 14px;
     padding: 24px 18px;
 }}
 
@@ -686,16 +870,17 @@ scrollbar slider:hover {{
 class ThemeManager:
     """Aplica temas dinamicamente em GTK 3 e Cairo, ouvindo mudancas do portal do sistema."""
 
-    def __init__(self, theme_id: str = "antigravity-slate", mode: str = "system"):
+    def __init__(self, theme_id: str = "antigravity-slate", mode: str = "system", liquid_glass: bool = True):
         self.catalog = load_themes_catalog()
         self.theme_id = theme_id
         self.mode = mode if mode in VALID_MODES else "system"
+        self.liquid_glass = bool(liquid_glass)
         self.palette: Dict[str, str] = {}
         self.variant = "dark"
         self._provider: Optional[Gtk.CssProvider] = None
         self._portal_sub_id: int = 0
         self._on_change_callbacks: List[Any] = []
-        self.apply(self.theme_id, self.mode)
+        self.apply(self.theme_id, self.mode, liquid_glass=self.liquid_glass)
         self._subscribe_portal()
 
     def add_listener(self, cb: Any) -> None:
@@ -730,18 +915,20 @@ class ThemeManager:
         try:
             namespace, key, _val = params.unpack()
             if namespace == "org.freedesktop.appearance" and key == "color-scheme" and self.mode == "system":
-                GLib.idle_add(self.apply, self.theme_id, self.mode)
+                GLib.idle_add(lambda: self.apply(self.theme_id, self.mode, liquid_glass=self.liquid_glass))
         except Exception:
             pass
 
-    def apply(self, theme_id: str, mode: str) -> Tuple[Dict[str, str], str]:
+    def apply(self, theme_id: str, mode: str, *, liquid_glass: Optional[bool] = None) -> Tuple[Dict[str, str], str]:
         self.theme_id = theme_id
         self.mode = mode if mode in VALID_MODES else "system"
+        if liquid_glass is not None:
+            self.liquid_glass = bool(liquid_glass)
         pal, variant = resolve_palette(self.catalog, self.theme_id, self.mode)
         self.palette = pal
         self.variant = variant
 
-        css = build_gtk_css(pal, variant).encode("utf-8")
+        css = build_gtk_css(pal, variant, liquid_glass=self.liquid_glass).encode("utf-8")
         screen = Gdk.Screen.get_default()
         if screen is not None:
             if self._provider is not None:
@@ -767,5 +954,5 @@ class ThemeManager:
         order = ("system", "light", "dark")
         idx = order.index(self.mode) if self.mode in order else 0
         nxt = order[(idx + 1) % len(order)]
-        self.apply(self.theme_id, nxt)
+        self.apply(self.theme_id, nxt, liquid_glass=self.liquid_glass)
         return nxt

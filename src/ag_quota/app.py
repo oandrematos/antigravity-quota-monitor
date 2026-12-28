@@ -100,6 +100,7 @@ class QuotaMonitorApp:
         self.theme_mgr = themes.ThemeManager(
             theme_id=str(initial_settings.get("theme_id", "antigravity-slate")),
             mode=str(initial_settings.get("appearance_mode", "system")),
+            liquid_glass=bool(initial_settings.get("liquid_glass", True)),
         )
         self.theme_mgr.add_listener(lambda _p, _v: self._on_theme_updated())
 
@@ -135,6 +136,7 @@ class QuotaMonitorApp:
             on_check_updates=self.handle_check_updates,
             on_install_update=self.handle_install_update,
             on_theme_change=self.handle_theme_change,
+            on_liquid_glass_change=self.handle_liquid_glass_change,
             on_quit=self.handle_quit,
             initial_settings=initial_settings,
             export_path=export_path,
@@ -209,6 +211,10 @@ class QuotaMonitorApp:
         self.theme_mgr.apply(theme_id, mode)
         self.handle_settings_change({"theme_id": theme_id, "appearance_mode": mode})
         self.main_window.sync_appearance_settings(theme_id, mode)
+
+    def handle_liquid_glass_change(self, enabled: bool) -> None:
+        self.theme_mgr.apply(self.theme_mgr.theme_id, self.theme_mgr.mode, liquid_glass=enabled)
+        self.handle_settings_change({"liquid_glass": bool(enabled)})
 
     def handle_cycle_mode(self) -> None:
         new_mode = self.theme_mgr.cycle_mode()
