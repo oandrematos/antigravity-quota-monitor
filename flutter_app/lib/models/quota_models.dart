@@ -332,11 +332,104 @@ const kSortOptions = <(String, String)>[
   ('email', 'Nome (A-Z)'),
 ];
 
+const kChartCategories = <(String, String)>[
+  ('all', 'Todos'),
+  ('rings', 'Aneis e Arcos'),
+  ('bars', 'Barras e Trilhas'),
+  ('columns', 'Colunas e Ondas'),
+  ('tech', 'Hardware e Tech'),
+  ('geo', 'Geometricos'),
+  ('minimal', 'Minimal e Dados'),
+];
+
 const kChartStyles = <(String, String, String)>[
+  // Aneis e Arcos (9)
   ('circular', 'Circular', 'Aneis compactos'),
-  ('horizontal', 'Horizontal', 'Barras enxutas'),
-  ('vertical', 'Vertical', 'Colunas equalizador'),
   ('gauge', 'Semi-anel', 'Arco de 180 graus'),
+  ('arc_270', 'Arco 270', 'Arco aberto estilo painel'),
+  ('ring_dashed', 'Anel tracejado', '12 segmentos em anel'),
+  ('ring_thick', 'Anel grosso', 'Donut de alto contraste'),
+  ('ring_double', 'Anel duplo', 'Anel fino concentrico'),
+  ('ring_ticks', 'Mostrador ticks', 'Arco com marcacoes radiais'),
+  ('pie_fill', 'Pizza', 'Setor solido preenchido'),
+  ('compass_arc', 'Bussola', 'Arco 220 graus com ponteiro'),
+  // Barras e Trilhas (10)
+  ('horizontal', 'Horizontal', 'Barras enxutas'),
   ('segmented', 'Segmentado', '10 blocos em degraus'),
   ('table', 'Tabela densa', 'Micro-barras de 4px'),
+  ('slim_line', 'Linha fina', 'Trilha fina com ponto'),
+  ('pill_bar', 'Pilula', 'Capsula espessa interna'),
+  ('chevron_bar', 'Setas', '8 chevrons sequenciais'),
+  ('stripe_bar', 'Listrada', 'Barra com hachura diagonal'),
+  ('gradient_bar', 'Gradiente', 'Barra critico a ok'),
+  ('ruler_bar', 'Regua', 'Barra graduada com ticks'),
+  ('split_bar', 'Bipartida', 'Dupla trilha espelhada'),
+  // Colunas e Ondas (8)
+  ('vertical', 'Vertical', 'Colunas equalizador'),
+  ('eq_stack', 'Equalizador', 'Torre vertical 8 LEDs'),
+  ('eq_mirror', 'Espectro', '5 barras simetricas'),
+  ('capsule_vert', 'Termometro', 'Bulbo e tubo graduado'),
+  ('waterfall_cols', 'Escada', '6 colunas ascendentes'),
+  ('signal_bars', 'Sinal mobile', '5 torres estilo 5G'),
+  ('cylinder_3d', 'Cilindro', 'Tubo 3D com brilho'),
+  ('wave_bars', 'Onda', '7 barras senoidais'),
+  // Hardware e Tech (8)
+  ('battery_h', 'Bateria H', 'Bateria horizontal'),
+  ('battery_v', 'Bateria V', 'Bateria vertical mobile'),
+  ('dot_matrix', 'Matriz LED', 'Grade 5x2 de pontos'),
+  ('pixel_bar', 'Pixel 8-bit', '10 blocos retos retro'),
+  ('vu_meter', 'VU Meter', 'Escala analogica e agulha'),
+  ('hex_cells', 'Colmeia', '5 hexagonos em linha'),
+  ('radar_sweep', 'Radar', 'Aneis e varredura angular'),
+  ('chip_die', 'Microchip', 'Moldura IC/CPU com carga'),
+  // Geometricos e Criativos (8)
+  ('liquid_orb', 'Esfera liquida', 'Orbe com onda liquida'),
+  ('diamond_fill', 'Diamante', 'Losango preenchido'),
+  ('shield_fill', 'Escudo', 'Escudo proporcional'),
+  ('hex_gauge', 'Hexagono', 'Perimetro hexagonal'),
+  ('square_gauge', 'Squircle', 'Borda quadrada progressiva'),
+  ('triangle_fill', 'Piramide', 'Triangulo em niveis'),
+  ('hourglass_fill', 'Ampulheta', 'Ampulheta Skuld'),
+  ('star_5', 'Estrelas', '5 estrelas proporcionais'),
+  // Minimalistas e Dados (7)
+  ('numeric_badge', 'Badge numerico', 'Chip alto contraste'),
+  ('numeric_mono', 'Typo minimal', 'Numero com sublinhado'),
+  ('dots_row', 'Bolinhas', '5 bolinhas indicadoras'),
+  ('spark_area', 'Area curva', 'Mini grafico de area'),
+  ('bracket_bar', 'Terminal', 'Colchetes ASCII'),
+  ('progress_pin', 'Pin de nivel', 'Trilha com pin triangular'),
+  ('rings_nested', 'Orbital', 'Arco orbital com ponto'),
 ];
+
+const kChartStyleCategory = <String, String>{
+  'circular': 'rings', 'gauge': 'rings', 'arc_270': 'rings', 'ring_dashed': 'rings',
+  'ring_thick': 'rings', 'ring_double': 'rings', 'ring_ticks': 'rings', 'pie_fill': 'rings',
+  'compass_arc': 'rings',
+  'horizontal': 'bars', 'segmented': 'bars', 'table': 'bars', 'slim_line': 'bars',
+  'pill_bar': 'bars', 'chevron_bar': 'bars', 'stripe_bar': 'bars', 'gradient_bar': 'bars',
+  'ruler_bar': 'bars', 'split_bar': 'bars',
+  'vertical': 'columns', 'eq_stack': 'columns', 'eq_mirror': 'columns', 'capsule_vert': 'columns',
+  'waterfall_cols': 'columns', 'signal_bars': 'columns', 'cylinder_3d': 'columns', 'wave_bars': 'columns',
+  'battery_h': 'tech', 'battery_v': 'tech', 'dot_matrix': 'tech', 'pixel_bar': 'tech',
+  'vu_meter': 'tech', 'hex_cells': 'tech', 'radar_sweep': 'tech', 'chip_die': 'tech',
+  'liquid_orb': 'geo', 'diamond_fill': 'geo', 'shield_fill': 'geo', 'hex_gauge': 'geo',
+  'square_gauge': 'geo', 'triangle_fill': 'geo', 'hourglass_fill': 'geo', 'star_5': 'geo',
+  'numeric_badge': 'minimal', 'numeric_mono': 'minimal', 'dots_row': 'minimal', 'spark_area': 'minimal',
+  'bracket_bar': 'minimal', 'progress_pin': 'minimal', 'rings_nested': 'minimal',
+};
+
+const kStackChartStyles = <String>{
+  'horizontal', 'segmented', 'slim_line', 'pill_bar', 'chevron_bar',
+  'stripe_bar', 'gradient_bar', 'ruler_bar', 'split_bar',
+  'battery_h', 'dot_matrix', 'pixel_bar', 'hex_cells', 'star_5',
+  'dots_row', 'spark_area', 'bracket_bar', 'progress_pin',
+};
+
+bool isStackedChartStyle(String style) => kStackChartStyles.contains(style);
+
+String chartStyleName(String style) {
+  for (final s in kChartStyles) {
+    if (s.$1 == style) return s.$2;
+  }
+  return style;
+}

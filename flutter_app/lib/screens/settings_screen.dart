@@ -25,7 +25,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
   late TextEditingController _urlCtrl;
   late TextEditingController _tokCtrl;
   late TextEditingController _vaultPwdCtrl;
+  late TextEditingController _styleSearchCtrl;
   late SyncConfig _draft;
+  String _styleCategory = 'all';
+  String _styleQuery = '';
   String? _vaultStatus;
   bool _vaultOk = false;
 
@@ -36,6 +39,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _urlCtrl = TextEditingController(text: _draft.url);
     _tokCtrl = TextEditingController(text: _draft.readToken);
     _vaultPwdCtrl = TextEditingController();
+    _styleSearchCtrl = TextEditingController();
   }
 
   @override
@@ -43,7 +47,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _urlCtrl.dispose();
     _tokCtrl.dispose();
     _vaultPwdCtrl.dispose();
+    _styleSearchCtrl.dispose();
     super.dispose();
+  }
+
+  List<(String, String, String)> _filteredStyles() {
+    return kChartStyles.where((st) {
+      if (_styleCategory != 'all' && kChartStyleCategory[st.$1] != _styleCategory) {
+        return false;
+      }
+      if (_styleQuery.isNotEmpty) {
+        final hay = '${st.$1} ${st.$2} ${st.$3} ${kChartStyleCategory[st.$1] ?? ''}'.toLowerCase();
+        if (!hay.contains(_styleQuery)) return false;
+      }
+      return true;
+    }).toList();
   }
 
   Future<void> _save() async {
@@ -226,63 +244,152 @@ class _SettingsScreenState extends State<SettingsScreen> {
           const SizedBox(height: 12),
           _sectionCard(
             p,
-            'Estilo de graficos',
+            'Estilo de medidor (${kChartStyles.length} opcoes)',
             [
-              GridView.builder(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 2,
-                  crossAxisSpacing: 8,
-                  mainAxisSpacing: 8,
-                  mainAxisExtent: 108,
-                ),
-                itemCount: kChartStyles.length,
-                itemBuilder: (_, idx) {
-                  final st = kChartStyles[idx];
-                  final selected = _draft.chartStyle == st.$1;
-                  return InkWell(
-                    onTap: () => setState(
-                      () => _draft = _draft.copyWith(chartStyle: st.$1),
-                    ),
-                    borderRadius: BorderRadius.circular(12),
-                    child: Container(
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: selected ? p.bgBest : p.bgControl,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: selected ? p.ring : p.border,
-                          width: selected ? 1.5 : 1,
+              Text(
+                'Atual: ${chartStyleName(_draft.chartStyle)}',
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: p.ring),
+              ),
+              const SizedBox(height: 8),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: kChartCategories.map((cat) {
+                    final active = _styleCategory == cat.$1;
+                    final cnt = cat.$1 == 'all'
+                        ? kChartStyles.length
+                        : kChartStyles.where((s) => kChartStyleCategory[s.$1] == cat.$1).length;
+                    return Padding(
+                      padding: const EdgeInsets.only(right: 6),
+                      child: ChoiceChip(
+                        label: Text('${cat.$2} ($cnt)', style: const TextStyle(fontSize: 11.5)),
+                        selected: active,
+                        onSelected: (_) => setState(() => _styleCategory = cat.$1),
+                        selectedColor: p.accent,
+                        backgroundColor: p.bgControl,
+                        labelStyle: TextStyle(
+                          color: active ? p.accentFg : p.fgSec,
+                          fontWeight: FontWeight.w600,
                         ),
+                        side: BorderSide(color: active ? p.ring : p.border),
+                        visualDensity: VisualDensity.compact,
                       ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          QuotaGroupCharts(
-                            style: st.$1,
-                            metrics: const [
-                              MetricSpec(label: '5h', pct: 82),
-                              MetricSpec(label: 'Sem', pct: 36),
-                            ],
-                            palette: p,
-                            compact: true,
-                          ),
-                          Text(
-                            st.$2,
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                              color: p.fg,
-                            ),
-                          ),
-                        ],
+                    );
+                  }).toList(),
+                ),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: _styleSearchCtrl,
+                onChanged: (v) => setState(() => _styleQuery = v.trim().toLowerCase()),
+                style: TextStyle(color: p.fg, fontSize: 12.5),
+                decoration: _inputDeco(p, 'Buscar estilo (ex.: bateria, ampulheta, radar...)').copyWith(
+                  isDense: true,
+                  prefixIcon: Icon(Icons.search_rounded, size: 18, color: p.fgMuted),
+                  suffixIcon: _styleQuery.isNotEmpty
+                      ? IconButton(
+                          icon: Icon(Icons.close_rounded, size: 16, color: p.fgMuted),
+                          onPressed: () {
+                            _styleSearchCtrl.clear();
+                            setState(() => _styleQuery = '');
+                          },
+                        )
+                      : null,
+                ),
+              ),
+              const SizedBox(height: 10),
+              Builder(builder: (_) {
+                final styles = _filteredStyles();
+                if (styles.isEmpty) {
+                  return Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 16),
+                    child: Center(
+                      child: Text(
+                        'Nenhum estilo encontrado.',
+                        style: TextStyle(fontSize: 12, color: p.fgMuted),
                       ),
                     ),
                   );
-                },
-              ),
+                }
+                final grid = GridView.builder(
+                  shrinkWrap: styles.length <= 12,
+                  physics: styles.length <= 12
+                      ? const NeverScrollableScrollPhysics()
+                      : const AlwaysScrollableScrollPhysics(),
+                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 2,
+                    crossAxisSpacing: 8,
+                    mainAxisSpacing: 8,
+                    mainAxisExtent: 108,
+                  ),
+                  itemCount: styles.length,
+                  itemBuilder: (_, idx) {
+                    final st = styles[idx];
+                    final selected = _draft.chartStyle == st.$1;
+                    return InkWell(
+                      onTap: () => setState(
+                        () => _draft = _draft.copyWith(chartStyle: st.$1),
+                      ),
+                      borderRadius: BorderRadius.circular(12),
+                      child: Container(
+                        padding: const EdgeInsets.all(9),
+                        decoration: BoxDecoration(
+                          color: selected ? p.bgBest : p.bgControl,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: selected ? p.ring : p.border,
+                            width: selected ? 1.5 : 1,
+                          ),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            QuotaGroupCharts(
+                              style: st.$1,
+                              metrics: const [
+                                MetricSpec(label: '5h', pct: 76),
+                                MetricSpec(label: 'Sem', pct: 34),
+                              ],
+                              palette: p,
+                              compact: true,
+                            ),
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  st.$2,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: p.fg,
+                                  ),
+                                ),
+                                Text(
+                                  st.$3,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 9.5,
+                                    color: p.fgMuted,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                );
+                if (styles.length > 12) {
+                  return SizedBox(height: 360, child: grid);
+                }
+                return grid;
+              }),
             ],
           ),
           const SizedBox(height: 12),

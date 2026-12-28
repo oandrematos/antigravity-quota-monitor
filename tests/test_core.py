@@ -596,5 +596,39 @@ class TestV12CodexVaultAndMeta(unittest.TestCase):
                     mpush.assert_called_once()
 
 
+class TestV15FiftyChartStyles(unittest.TestCase):
+    def test_fifty_unique_styles_categorized(self) -> None:
+        from ag_quota import constants
+
+        keys = [k for k, _, _ in constants.CHART_STYLES]
+        self.assertEqual(len(keys), 50)
+        self.assertEqual(len(set(keys)), 50)
+        for legacy in ("circular", "horizontal", "vertical", "gauge", "segmented", "table"):
+            self.assertIn(legacy, keys)
+        valid_cats = {c for c, _ in constants.CHART_CATEGORIES if c != "all"}
+        for k in keys:
+            self.assertIn(constants.CHART_STYLE_CATEGORY.get(k), valid_cats)
+
+    def test_all_fifty_styles_render_cairo_without_error(self) -> None:
+        import cairo
+        from ag_quota import charts, constants
+
+        surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, 160, 80)
+        cr = cairo.Context(surf)
+        self.assertEqual(charts.fmt_pct(76.0), "76%")
+        self.assertEqual(charts.fmt_pct(None), "--")
+
+        for key, _, _ in constants.CHART_STYLES:
+            for pct in (None, 0.0, 14.0, 34.0, 76.0, 100.0):
+                for compact in (True, False):
+                    if key in charts._SIDE_RENDERERS:
+                        charts._SIDE_RENDERERS[key](cr, 44.0 if compact else 66.0, 44.0 if compact else 72.0, pct, "5h", "2h", compact)
+                    elif key in charts._ROW_RENDERERS:
+                        charts._ROW_RENDERERS[key](cr, 0.0, 0.0, 50.0 if compact else 132.0, 15.0 if compact else 11.0, pct)
+                    else:
+                        w = charts.build_group_widget(key, [("5h", pct, "2h", "tip")], compact=compact)
+                        self.assertIsNotNone(w)
+
+
 if __name__ == "__main__":
     unittest.main()

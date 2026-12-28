@@ -485,7 +485,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             crossAxisAlignment: CrossAxisAlignment.center,
                             children: [
                               Expanded(
-                                flex: (style == 'horizontal' || style == 'segmented') ? 6 : 5,
+                                flex: isStackedChartStyle(style) ? 6 : 5,
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
@@ -503,8 +503,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                       style: style,
                                       metrics: metricsFor(cdx),
                                       palette: p,
-                                      compact: style != 'horizontal' &&
-                                          style != 'segmented',
+                                      compact: !isStackedChartStyle(style),
                                     ),
                                   ],
                                 ),
@@ -565,8 +564,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                       style: style,
                                       metrics: metricsFor(gem),
                                       palette: p,
-                                      compact: style != 'horizontal' &&
-                                          style != 'segmented',
+                                      compact: !isStackedChartStyle(style),
                                     ),
                                   ],
                                 ),
@@ -590,8 +588,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                       style: style,
                                       metrics: metricsFor(c3p),
                                       palette: p,
-                                      compact: style != 'horizontal' &&
-                                          style != 'segmented',
+                                      compact: !isStackedChartStyle(style),
                                     ),
                                   ],
                                 ),

@@ -591,7 +591,7 @@ class CompactTrayPopup(Gtk.Window):
             spacer.set_size_request(22, -1)
             self._col_header.pack_end(spacer, False, False, 0)
         else:
-            g_w = 104 if style in ("horizontal", "segmented") else (96 if style == "gauge" else (84 if style == "circular" else 54))
+            g_w = 104 if charts.is_stacked_style(style) else 94
             lbl_g = Gtk.Label(label="GEMINI", xalign=0.5)
             lbl_g.get_style_context().add_class("ag-group-title")
             lbl_g.set_size_request(g_w, -1)
@@ -701,7 +701,7 @@ class CompactTrayPopup(Gtk.Window):
                 main_row.pack_start(c3p_widget, False, False, 0)
             else:
                 spacer = Gtk.Box()
-                spacer.set_size_request(88 if style in ("circular", "gauge", "segmented") else 52, -1)
+                spacer.set_size_request(104 if charts.is_stacked_style(style) else 94, -1)
                 main_row.pack_start(spacer, False, False, 0)
 
         is_exp = email in self._expanded
@@ -859,6 +859,12 @@ class MainDashboardWindow(Gtk.Window):
         self._style_cards_same: Dict[str, Gtk.Button] = {}
         self._style_cards_tray: Dict[str, Gtk.Button] = {}
         self._style_cards_win: Dict[str, Gtk.Button] = {}
+        self._style_grids: Dict[str, Gtk.Grid] = {}
+        self._style_cat_btns: Dict[str, Gtk.Button] = {}
+        self._style_category = "all"
+        self._style_search = ""
+        self._style_summary_lbl: Optional[Gtk.Label] = None
+        self._style_search_entry: Optional[Gtk.SearchEntry] = None
 
         w = max(760, int(self._settings.get("window_width", 1040)))
         h = max(520, int(self._settings.get("window_height", 700)))
@@ -1114,11 +1120,26 @@ class MainDashboardWindow(Gtk.Window):
         wrapper.pack_end(self._detail_pane, False, False, 0)
         return wrapper
 
-    def _build_style_grid(self, target: str) -> Gtk.Grid:
-        grid = Gtk.Grid()
-        grid.set_row_spacing(10)
-        grid.set_column_spacing(10)
-        grid.set_column_homogeneous(True)
+    def _filtered_style_entries(self) -> List[Tuple[str, str, str]]:
+        q = self._style_search
+        cat = self._style_category
+        out: List[Tuple[str, str, str]] = []
+        for key, title, desc in constants.CHART_STYLES:
+            if cat != "all" and constants.CHART_STYLE_CATEGORY.get(key) != cat:
+                continue
+            if q:
+                hay = f"{key} {title} {desc} {constants.CHART_STYLE_CATEGORY.get(key, '')}".lower()
+                if q not in hay:
+                    continue
+            out.append((key, title, desc))
+        return out
+
+    def _populate_style_grid(self, target: str) -> None:
+        grid = self._style_grids.get(target)
+        if grid is None:
+            return
+        for child in grid.get_children():
+            grid.remove(child)
         store_map = {
             "same": self._style_cards_same,
             "tray": self._style_cards_tray,
@@ -1126,23 +1147,71 @@ class MainDashboardWindow(Gtk.Window):
         }[target]
         store_map.clear()
 
-        for idx, (key, title, desc) in enumerate(constants.CHART_STYLES):
+        entries = self._filtered_style_entries()
+        if not entries:
+            empty = Gtk.Label(label="Nenhum estilo encontrado para esse filtro.")
+            empty.get_style_context().add_class("ag-muted")
+            empty.set_margin_top(16)
+            grid.attach(empty, 0, 0, 3, 1)
+            grid.show_all()
+            return
+
+        for idx, (key, title, desc) in enumerate(entries):
             btn = Gtk.Button()
             btn.get_style_context().add_class("ag-style-card")
-            inner = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+            inner = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
             inner.pack_start(charts.build_style_preview_widget(key), False, False, 0)
             tl = Gtk.Label(label=title, xalign=0)
-            tl.get_style_context().add_class("ag-section-title")
+            tl.get_style_context().add_class("ag-compact-name")
+            tl.set_ellipsize(Pango.EllipsizeMode.END)
             dl = Gtk.Label(label=desc, xalign=0)
             dl.get_style_context().add_class("ag-muted")
             dl.set_line_wrap(True)
+            dl.set_max_width_chars(24)
             inner.pack_start(tl, False, False, 0)
             inner.pack_start(dl, False, False, 0)
             btn.add(inner)
             btn.connect("clicked", lambda _b, k=key, t=target: self._on_pick_style(t, k))
             grid.attach(btn, idx % 3, idx // 3, 1, 1)
             store_map[key] = btn
-        return grid
+        grid.show_all()
+
+    def _build_style_grid(self, target: str) -> Gtk.Widget:
+        grid = Gtk.Grid()
+        grid.set_row_spacing(8)
+        grid.set_column_spacing(8)
+        grid.set_column_homogeneous(True)
+        grid.set_margin_end(6)
+        self._style_grids[target] = grid
+        self._populate_style_grid(target)
+        scroll = Gtk.ScrolledWindow()
+        scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        scroll.set_size_request(-1, 310)
+        scroll.get_style_context().add_class("ag-scroll")
+        scroll.add(grid)
+        return scroll
+
+    def _refresh_style_grids(self) -> None:
+        for t in ("same", "tray", "win"):
+            self._populate_style_grid(t)
+        self._sync_style_visibility()
+
+    def _sync_style_cat_buttons(self) -> None:
+        for ck, btn in self._style_cat_btns.items():
+            ctx = btn.get_style_context()
+            if ck == self._style_category:
+                ctx.add_class("ag-filter-chip-active")
+            else:
+                ctx.remove_class("ag-filter-chip-active")
+
+    def _on_pick_style_category(self, cat_key: str) -> None:
+        self._style_category = cat_key
+        self._sync_style_cat_buttons()
+        self._refresh_style_grids()
+
+    def _on_style_search_changed(self, entry: Gtk.SearchEntry) -> None:
+        self._style_search = entry.get_text().strip().lower()
+        self._refresh_style_grids()
 
     def _build_settings_page(self) -> Gtk.Widget:
         scroll = Gtk.ScrolledWindow()
@@ -1219,14 +1288,43 @@ class MainDashboardWindow(Gtk.Window):
 
         card_style = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
         card_style.get_style_context().add_class("ag-settings-card")
-        st_lbl = Gtk.Label(label="Estilo de medidor (preview ao vivo)", xalign=0)
+        st_head = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        st_lbl = Gtk.Label(label=f"Estilo de medidor ({len(constants.CHART_STYLES)} opcoes · preview ao vivo)", xalign=0)
         st_lbl.get_style_context().add_class("ag-section-title")
-        card_style.pack_start(st_lbl, False, False, 0)
+        st_head.pack_start(st_lbl, True, True, 0)
+        self._style_summary_lbl = Gtk.Label(label="", xalign=1)
+        self._style_summary_lbl.get_style_context().add_class("ag-compact-sub")
+        st_head.pack_end(self._style_summary_lbl, False, False, 0)
+        card_style.pack_start(st_head, False, False, 0)
 
         self._same_style_chk = Gtk.CheckButton(label="Usar o mesmo estilo no popup da bandeja e na janela principal")
         self._same_style_chk.set_active(bool(self._settings.get("same_chart_style", True)))
         self._same_style_chk.connect("toggled", self._on_same_style_toggled)
         card_style.pack_start(self._same_style_chk, False, False, 0)
+
+        cat_flow = Gtk.FlowBox()
+        cat_flow.set_selection_mode(Gtk.SelectionMode.NONE)
+        cat_flow.set_row_spacing(6)
+        cat_flow.set_column_spacing(6)
+        cat_flow.set_max_children_per_line(8)
+        self._style_cat_btns.clear()
+        for ckey, clabel in constants.CHART_CATEGORIES:
+            cnt = len(constants.CHART_STYLES) if ckey == "all" else sum(
+                1 for k, _, _ in constants.CHART_STYLES if constants.CHART_STYLE_CATEGORY.get(k) == ckey
+            )
+            cb = Gtk.Button(label=f"{clabel} ({cnt})")
+            cb.get_style_context().add_class("ag-filter-chip")
+            cb.connect("clicked", lambda _b, k=ckey: self._on_pick_style_category(k))
+            cat_flow.add(cb)
+            self._style_cat_btns[ckey] = cb
+        card_style.pack_start(cat_flow, False, False, 0)
+        self._sync_style_cat_buttons()
+
+        self._style_search_entry = Gtk.SearchEntry()
+        self._style_search_entry.set_placeholder_text("Buscar estilo (ex.: bateria, ampulheta, radar, pizza, pixel)...")
+        self._style_search_entry.get_style_context().add_class("ag-search")
+        self._style_search_entry.connect("search-changed", self._on_style_search_changed)
+        card_style.pack_start(self._style_search_entry, False, False, 0)
 
         self._style_same_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         self._style_same_box.pack_start(self._build_style_grid("same"), False, False, 0)
@@ -1467,6 +1565,12 @@ class MainDashboardWindow(Gtk.Window):
             self._style_split_box.show_all()
         cur_tray = str(self._settings.get("tray_chart_style", "circular"))
         cur_win = str(self._settings.get("window_chart_style", "circular"))
+        if self._style_summary_lbl is not None:
+            names = {k: t for k, t, _ in constants.CHART_STYLES}
+            if same:
+                self._style_summary_lbl.set_text(f"Atual: {names.get(cur_win, cur_win)}")
+            else:
+                self._style_summary_lbl.set_text(f"Tray: {names.get(cur_tray, cur_tray)} · Janela: {names.get(cur_win, cur_win)}")
         for mapping, active_key in (
             (self._style_cards_same, cur_win),
             (self._style_cards_tray, cur_tray),

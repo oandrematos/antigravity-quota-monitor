@@ -1,4 +1,7 @@
 import 'package:ag_quota_monitor/models/quota_models.dart';
+import 'package:ag_quota_monitor/theme/ag_themes.dart';
+import 'package:ag_quota_monitor/widgets/quota_charts.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -48,5 +51,48 @@ void main() {
     expect(byWeekly.first.email, 'c@example.com');
     final by5h = sortAccounts(snap.accounts, 'reset_5h');
     expect(by5h.first.email, 'c@example.com');
+  });
+
+  test('50 unique chart styles are registered and categorized', () {
+    final ids = kChartStyles.map((e) => e.$1).toList();
+    expect(ids.length, 50);
+    expect(ids.toSet().length, 50);
+    final validCats = kChartCategories.map((e) => e.$1).where((c) => c != 'all').toSet();
+    for (final id in ids) {
+      expect(validCats.contains(kChartStyleCategory[id]), isTrue, reason: 'Missing category for $id');
+    }
+    expect(fmtPct(76), '76%');
+    expect(fmtPct(null), '--');
+  });
+
+  testWidgets('All 50 chart styles render cleanly with zero exceptions or overflows', (tester) async {
+    final pal = kAgThemes.first.dark;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: Column(
+              children: [
+                for (final st in kChartStyles)
+                  SizedBox(
+                    width: 140,
+                    child: QuotaGroupCharts(
+                      style: st.$1,
+                      metrics: const [
+                        MetricSpec(label: '5h', pct: 76, resetShort: '2h'),
+                        MetricSpec(label: 'Sem', pct: 34, resetShort: '3d'),
+                      ],
+                      palette: pal,
+                      compact: true,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(tester.takeException(), isNull);
   });
 }
