@@ -172,3 +172,25 @@ class _QuotaRevealState extends State<QuotaReveal>
             child: fade);
   }
 }
+
+/// Interpolates the visual fraction only. Keep labels bound to the live value.
+class MotionProgress extends StatelessWidget {
+  const MotionProgress({super.key, required this.value, required this.builder});
+
+  final double value;
+  final Widget Function(BuildContext context, double fraction) builder;
+
+  @override
+  Widget build(BuildContext context) {
+    final target = value.clamp(0.0, 1.0);
+    if (MediaQuery.disableAnimationsOf(context) || target == 0 || target == 1) {
+      return builder(context, target);
+    }
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: target, end: target),
+      duration: LiquidGlassPhysics.selection,
+      curve: LiquidGlassPhysics.easeOut,
+      builder: (context, fraction, _) => builder(context, fraction),
+    );
+  }
+}

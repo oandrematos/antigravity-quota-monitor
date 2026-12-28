@@ -782,7 +782,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           if (defaultTargetPlatform == TargetPlatform.linux) ...[
             _sectionCard(p, 'Atualizações do Linux', [
               Text(
-                'Painel Liquid Glass • v2.5.1\nNo gerenciador, abra Sobre e OTA para verificar o pacote Linux.',
+                'Painel Liquid Glass • v2.5.2\nNo gerenciador, abra Sobre e OTA para verificar o pacote Linux.',
                 style: TextStyle(fontSize: 12.5, color: p.fgSec),
               ),
               const SizedBox(height: 10),
@@ -840,11 +840,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   const SizedBox(height: 10),
                   ClipRRect(
                     borderRadius: BorderRadius.circular(4),
-                    child: LinearProgressIndicator(
+                    child: MotionProgress(
                       value: _otaProgress,
-                      minHeight: 7,
-                      backgroundColor: p.track,
-                      valueColor: AlwaysStoppedAnimation(p.ring),
+                      builder: (context, fraction) => LinearProgressIndicator(
+                        value: fraction,
+                        semanticsValue: '${(_otaProgress * 100).round()}%',
+                        minHeight: 7,
+                        backgroundColor: p.track,
+                        valueColor: AlwaysStoppedAnimation(p.ring),
+                      ),
                     ),
                   ),
                 ],

@@ -48,6 +48,24 @@ Future<void> _openGallery(
 }
 
 void main() {
+  testWidgets('Changing selection preserves unrelated charts and search',
+      (tester) async {
+    await _openGallery(tester, onResult: (_) => fail('Unexpected pop'));
+    QuotaGroupCharts chart(String id) => tester.widget<QuotaGroupCharts>(find
+        .descendant(of: _tile(id), matching: find.byType(QuotaGroupCharts)));
+    final untouched = chart('arc_270');
+    await tester.tap(_tile('gauge'));
+    await tester.pump();
+    expect(chart('arc_270'), same(untouched));
+    expect(chart('gauge').animateReadings, isTrue);
+    expect(chart('horizontal').animateReadings, isFalse);
+    await tester.enterText(find.byType(EditableText).first, 'círcular');
+    await tester.pumpAndSettle();
+    expect(_tile('circular'), findsOneWidget);
+    expect(_tile('gauge'), findsNothing);
+    expect(_metadata('gauge'), findsOneWidget);
+  });
+
   testWidgets(
       'First tap updates the dock immediately without stacking previews',
       (tester) async {

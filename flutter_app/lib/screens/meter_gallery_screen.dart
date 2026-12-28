@@ -52,7 +52,14 @@ class _MeterGalleryScreenState extends State<MeterGalleryScreen> {
   static const _contentPadding = EdgeInsets.symmetric(horizontal: 14, vertical: 10);
 
   final TextEditingController _searchCtrl = TextEditingController();
-  late String _selected = widget.selectedStyle;
+  late final _selection = ValueNotifier(widget.selectedStyle);
+  String get _selected => _selection.value;
+  // Only the previous and next cards need to rebuild on a tap.
+  final _activeTiles = <String, ValueNotifier<bool>>{};
+  static final _searchIndex = <String, String>{
+    for (final st in kChartStyles)
+      st.$1: _norm('${st.$1} ${st.$2} ${st.$3} ${kChartStyleCategory[st.$1] ?? ''}'),
+  };
   late final List<String> _favs = List<String>.from(widget.favoriteStyles);
   String _category = 'all';
   int _layoutIdx = 0; // 0 = all, 1 = side, 2 = row
@@ -64,10 +71,10 @@ class _MeterGalleryScreenState extends State<MeterGalleryScreen> {
 
   void _selectStyle(String id) {
     if (_selected == id) return;
-    setState(() {
-      _selected = id;
-      _animateSelection = true;
-    });
+    _animateSelection = true;
+    _activeTiles[_selected]?.value = false;
+    _selection.value = id;
+    _activeTiles[id]?.value = true;
     // A tile remounted later by scrolling or filtering should stay still.
     WidgetsBinding.instance.addPostFrameCallback((_) => _animateSelection = false);
   }
@@ -97,6 +104,10 @@ class _MeterGalleryScreenState extends State<MeterGalleryScreen> {
   @override
   void dispose() {
     _tapWindow?.cancel();
+    _selection.dispose();
+    for (final tile in _activeTiles.values) {
+      tile.dispose();
+    }
     _searchCtrl.dispose();
     super.dispose();
   }
@@ -133,10 +144,7 @@ class _MeterGalleryScreenState extends State<MeterGalleryScreen> {
         return false;
       }
       if (_layoutKey != 'all' && chartStyleLayout(id) != _layoutKey) return false;
-      if (q.isNotEmpty) {
-        final hay = _norm('$id ${st.$2} ${st.$3} ${kChartStyleCategory[id] ?? ''}');
-        if (!hay.contains(q)) return false;
-      }
+      if (q.isNotEmpty && !_searchIndex[id]!.contains(q)) return false;
       return true;
     }).toList();
   }
@@ -378,13 +386,6 @@ class _MeterGalleryScreenState extends State<MeterGalleryScreen> {
     );
   }
 
-  GlassScrollEdgeStyle _edgeStyle() {
-    if (widget.reduceTransparency || widget.glassMode == 't0') {
-      return GlassScrollEdgeStyle.soft;
-    }
-    return GlassScrollEdgeStyle.blur;
-  }
-
   @override
   Widget build(BuildContext context) {
     final p = widget.palette;
@@ -393,8 +394,8 @@ class _MeterGalleryScreenState extends State<MeterGalleryScreen> {
 
     return GlassScaffold(
       backgroundColor: p.bgRoot,
-      edgeStyle: _edgeStyle(),
-      maxSigma: 14.0,
+      // Avoid filtering the scrolling grid twice. The floating dock retains glass.
+      edgeStyle: GlassScrollEdgeStyle.soft,
       background: DecoratedBox(
         decoration: BoxDecoration(
           gradient: LinearGradient(
@@ -419,7 +420,10 @@ class _MeterGalleryScreenState extends State<MeterGalleryScreen> {
       ),
       bottomBarHeight: 92.0,
       bottomBar: LayoutBuilder(
-        builder: (_, c) => _buildDock(p, c.maxWidth >= _dockBreakpoint),
+        builder: (_, c) => ValueListenableBuilder<String>(
+          valueListenable: _selection,
+          builder: (_, id, child) => _buildDock(p, c.maxWidth >= _dockBreakpoint),
+        ),
       ),
       body: Material(
         type: MaterialType.transparency,
@@ -536,11 +540,15 @@ class _MeterGalleryScreenState extends State<MeterGalleryScreen> {
                               itemCount: list.length,
                               itemBuilder: (_, i) {
                                 final st = list[i];
-                                final active = st.$1 == _selected;
+                                final activeTile = _activeTiles.putIfAbsent(
+                                  st.$1, () => ValueNotifier(st.$1 == _selected),
+                                );
                                 final isFav = _favs.contains(st.$1);
                                 return RepaintBoundary(
                                   key: ValueKey('tile:${st.$1}'),
-                                  child: InkWell(
+                                  child: ValueListenableBuilder<bool>(
+                                    valueListenable: activeTile,
+                                    builder: (context, active, child) => InkWell(
                                       hoverColor: Colors.transparent,
                                       splashFactory: NoSplash.splashFactory,
                                       borderRadius: BorderRadius.circular(14),
@@ -599,8 +607,15 @@ class _MeterGalleryScreenState extends State<MeterGalleryScreen> {
                                                       ),
                                                     ),
                                                   ),
-                                                  if (isFav)
-                                                    Icon(Icons.star_rounded, size: 14, color: p.warn),
+                                                  AnimatedOpacity(
+                                                    duration: MediaQuery.disableAnimationsOf(context)
+                                                        ? Duration.zero
+                                                        : LiquidGlassPhysics.selection,
+                                                    curve: LiquidGlassPhysics.easeOut,
+                                                    opacity: isFav ? 1 : 0,
+                                                    child: Icon(Icons.star_rounded, size: 14, color: p.warn,
+                                                        semanticLabel: isFav ? 'Favorito' : null),
+                                                  ),
                                                 ],
                                               ),
                                               Text(
@@ -613,6 +628,7 @@ class _MeterGalleryScreenState extends State<MeterGalleryScreen> {
                                           ),
                                         ),
                                       ),
+                                    ),
                                   ),
                                 );
                               },
