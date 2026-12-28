@@ -1,5 +1,5 @@
 {
-  "version": 2,
+  "version": 3,
   "categories": [
     {
       "id": "all",
@@ -76,6 +76,66 @@
     {
       "id": "space",
       "name": "Espaco"
+    },
+    {
+      "id": "nautical",
+      "name": "Nautica Naval"
+    },
+    {
+      "id": "astronomy",
+      "name": "Astronomia"
+    },
+    {
+      "id": "alchemy",
+      "name": "Alquimia e Lab"
+    },
+    {
+      "id": "botanical",
+      "name": "Botanica"
+    },
+    {
+      "id": "cartography",
+      "name": "Cartografia"
+    },
+    {
+      "id": "studio_synth",
+      "name": "Modular Synth"
+    },
+    {
+      "id": "hydraulics",
+      "name": "Hidraulica"
+    },
+    {
+      "id": "origami",
+      "name": "Origami e Papel"
+    },
+    {
+      "id": "meteorology",
+      "name": "Meteorologia"
+    },
+    {
+      "id": "telemetry_f1",
+      "name": "Telemetria F1"
+    },
+    {
+      "id": "cybernetics",
+      "name": "Cibernetica"
+    },
+    {
+      "id": "railways",
+      "name": "Ferrovias"
+    },
+    {
+      "id": "optics",
+      "name": "Optica e Prismas"
+    },
+    {
+      "id": "pcb_circuits",
+      "name": "Microeletronica"
+    },
+    {
+      "id": "culinary",
+      "name": "Gastronomia"
     }
   ],
   "styles": [
@@ -1877,6 +1937,2706 @@
       "category": "space",
       "layout": "row",
       "wave": 3,
+      "recommended": false
+    },
+    {
+      "id": "ships_wheel",
+      "name": "Timao naval",
+      "desc": "Roda de leme com 8 raios e anel",
+      "category": "nautical",
+      "layout": "side",
+      "wave": 4,
+      "recommended": true
+    },
+    {
+      "id": "anchor_depth",
+      "name": "Ancora fundo",
+      "desc": "Ancora preenchida de baixo p/ cima",
+      "category": "nautical",
+      "layout": "side",
+      "wave": 4,
+      "recommended": false
+    },
+    {
+      "id": "sextant_arc",
+      "name": "Sextante",
+      "desc": "Arco graduado 60 graus com braco",
+      "category": "nautical",
+      "layout": "side",
+      "wave": 4,
+      "recommended": false
+    },
+    {
+      "id": "porthole_hull",
+      "name": "Escotilha",
+      "desc": "Janela circular rebitada com nivel",
+      "category": "nautical",
+      "layout": "side",
+      "wave": 4,
+      "recommended": false
+    },
+    {
+      "id": "lighthouse_beam",
+      "name": "Farol rotativo",
+      "desc": "Torre com feixe angular de luz",
+      "category": "nautical",
+      "layout": "side",
+      "wave": 4,
+      "recommended": false
+    },
+    {
+      "id": "sonar_ping",
+      "name": "Sonar naval",
+      "desc": "Grade polar com eco de varredura",
+      "category": "nautical",
+      "layout": "side",
+      "wave": 4,
+      "recommended": false
+    },
+    {
+      "id": "buoy_bob",
+      "name": "Boia maritima",
+      "desc": "Boia flutuante sobre linha d'agua",
+      "category": "nautical",
+      "layout": "side",
+      "wave": 4,
+      "recommended": false
+    },
+    {
+      "id": "compass_rose_8",
+      "name": "Rosa 8 ventos",
+      "desc": "Estrela nautica de 8 pontas",
+      "category": "nautical",
+      "layout": "side",
+      "wave": 4,
+      "recommended": false
+    },
+    {
+      "id": "submarine_trim",
+      "name": "Trim submarino",
+      "desc": "Silhueta inclinavel com escala",
+      "category": "nautical",
+      "layout": "side",
+      "wave": 4,
+      "recommended": false
+    },
+    {
+      "id": "life_ring",
+      "name": "Boia salva-vidas",
+      "desc": "Anel de 4 quadrantes com corda",
+      "category": "nautical",
+      "layout": "side",
+      "wave": 4,
+      "recommended": false
+    },
+    {
+      "id": "bell_brass",
+      "name": "Sino de conves",
+      "desc": "Sino metalico preenchido em nivel",
+      "category": "nautical",
+      "layout": "side",
+      "wave": 4,
+      "recommended": false
+    },
+    {
+      "id": "periscope_reticle",
+      "name": "Periscopio",
+      "desc": "Mira optica naval com escala vertical",
+      "category": "nautical",
+      "layout": "side",
+      "wave": 4,
+      "recommended": false
+    },
+    {
+      "id": "anchor_chain_bar",
+      "name": "Corrente naval",
+      "desc": "Elos de ancora acesos em sequencia",
+      "category": "nautical",
+      "layout": "row",
+      "wave": 4,
+      "recommended": false
+    },
+    {
+      "id": "knot_speed_bar",
+      "name": "Nos maritimos",
+      "desc": "Regua de nos com bandeiras",
+      "category": "nautical",
+      "layout": "row",
+      "wave": 4,
+      "recommended": false
+    },
+    {
+      "id": "tide_gauge_h",
+      "name": "Maregrafo",
+      "desc": "Linha de mare com picos e vales",
+      "category": "nautical",
+      "layout": "row",
+      "wave": 4,
+      "recommended": false
+    },
+    {
+      "id": "sail_pennant_bar",
+      "name": "Flamula vela",
+      "desc": "Triangulo alongado preenchido",
+      "category": "nautical",
+      "layout": "row",
+      "wave": 4,
+      "recommended": false
+    },
+    {
+      "id": "hull_draft_bar",
+      "name": "Calado casco",
+      "desc": "Marcas de linha d'agua no casco",
+      "category": "nautical",
+      "layout": "row",
+      "wave": 4,
+      "recommended": false
+    },
+    {
+      "id": "morse_lamp_bar",
+      "name": "Lanterna Morse",
+      "desc": "Pontos e tracos luminosos em linha",
+      "category": "nautical",
+      "layout": "row",
+      "wave": 4,
+      "recommended": false
+    },
+    {
+      "id": "oar_strokes_bar",
+      "name": "Remadas",
+      "desc": "Pas diagonais em cadencia linear",
+      "category": "nautical",
+      "layout": "row",
+      "wave": 4,
+      "recommended": false
+    },
+    {
+      "id": "wake_foam_bar",
+      "name": "Esteira mar",
+      "desc": "Trilha em V dupla com espuma",
+      "category": "nautical",
+      "layout": "row",
+      "wave": 4,
+      "recommended": false
+    },
+    {
+      "id": "astrolabe_ring",
+      "name": "Astrolabio",
+      "desc": "Aneis excentricos com ponteiro regua",
+      "category": "astronomy",
+      "layout": "side",
+      "wave": 4,
+      "recommended": true
+    },
+    {
+      "id": "armillary_sphere",
+      "name": "Esfera armilar",
+      "desc": "Meridianos cruzados e anel ecliptico",
+      "category": "astronomy",
+      "layout": "side",
+      "wave": 4,
+      "recommended": false
+    },
+    {
+      "id": "telescope_dome",
+      "name": "Cupula observatorio",
+      "desc": "Domo com fenda aberta progressiva",
+      "category": "astronomy",
+      "layout": "side",
+      "wave": 4,
+      "recommended": false
+    },
+    {
+      "id": "pulsar_beacon",
+      "name": "Farol pulsar",
+      "desc": "Nucleo com jatos polares e aneis",
+      "category": "astronomy",
+      "layout": "side",
+      "wave": 4,
+      "recommended": false
+    },
+    {
+      "id": "zodiac_wheel",
+      "name": "Roda zodiacal",
+      "desc": "12 casas angulares em anel fino",
+      "category": "astronomy",
+      "layout": "side",
+      "wave": 4,
+      "recommended": false
+    },
+    {
+      "id": "lunar_craters",
+      "name": "Disco lunar",
+      "desc": "Lua com terminador de sombra",
+      "category": "astronomy",
+      "layout": "side",
+      "wave": 4,
+      "recommended": false
+    },
+    {
+      "id": "nebula_spiral",
+      "name": "Galaxia espiral",
+      "desc": "Bracos espirais desenhados por cota",
+      "category": "astronomy",
+      "layout": "side",
+      "wave": 4,
+      "recommended": false
+    },
+    {
+      "id": "orrery_planets",
+      "name": "Planetario",
+      "desc": "3 orbitas concentricas com planetas",
+      "category": "astronomy",
+      "layout": "side",
+      "wave": 4,
+      "recommended": false
+    },
+    {
+      "id": "quasar_jet",
+      "name": "Quasar",
+      "desc": "Disco de acrescao com eixo luminoso",
+      "category": "astronomy",
+      "layout": "side",
+      "wave": 4,
+      "recommended": false
+    },
+    {
+      "id": "zenith_reticle",
+      "name": "Zenite polar",
+      "desc": "Grade azimutal com ponto de elevacao",
+      "category": "astronomy",
+      "layout": "side",
+      "wave": 4,
+      "recommended": false
+    },
+    {
+      "id": "solar_corona",
+      "name": "Coroa solar",
+      "desc": "Disco eclipsado com arcos de corona",
+      "category": "astronomy",
+      "layout": "side",
+      "wave": 4,
+      "recommended": false
+    },
+    {
+      "id": "binary_stars",
+      "name": "Estrelas binarias",
+      "desc": "Dois astros orbitando baricentro",
+      "category": "astronomy",
+      "layout": "side",
+      "wave": 4,
+      "recommended": false
+    },
+    {
+      "id": "redshift_bar",
+      "name": "Desvio espectral",
+      "desc": "Faixa com linhas de absorcao",
+      "category": "astronomy",
+      "layout": "row",
+      "wave": 4,
+      "recommended": false
+    },
+    {
+      "id": "star_magnitude_bar",
+      "name": "Magnitude estelar",
+      "desc": "Estrelas de raios decrescentes",
+      "category": "astronomy",
+      "layout": "row",
+      "wave": 4,
+      "recommended": false
+    },
+    {
+      "id": "meteor_shower_bar",
+      "name": "Chuva de meteoros",
+      "desc": "Rastros diagonais paralelos",
+      "category": "astronomy",
+      "layout": "row",
+      "wave": 4,
+      "recommended": false
+    },
+    {
+      "id": "parallax_scale",
+      "name": "Paralaxe",
+      "desc": "Triangulacao entre dois focos",
+      "category": "astronomy",
+      "layout": "row",
+      "wave": 4,
+      "recommended": false
+    },
+    {
+      "id": "ephemeris_strip",
+      "name": "Efemeride",
+      "desc": "Linha do tempo de fases lunares",
+      "category": "astronomy",
+      "layout": "row",
+      "wave": 4,
+      "recommended": false
+    },
+    {
+      "id": "radio_dish_array",
+      "name": "Radiotelescopio",
+      "desc": "5 antenas parabolicas em fila",
+      "category": "astronomy",
+      "layout": "row",
+      "wave": 4,
+      "recommended": false
+    },
+    {
+      "id": "light_curve_bar",
+      "name": "Curva de transito",
+      "desc": "Fluxo luminoso com vale planetario",
+      "category": "astronomy",
+      "layout": "row",
+      "wave": 4,
+      "recommended": false
+    },
+    {
+      "id": "horizon_azimuth",
+      "name": "Azimute linear",
+      "desc": "Escala N-L-S-O com marcador estelar",
+      "category": "astronomy",
+      "layout": "row",
+      "wave": 4,
+      "recommended": false
+    },
+    {
+      "id": "alembic_retort",
+      "name": "Alambique",
+      "desc": "Retorta curva com liquido e gota",
+      "category": "alchemy",
+      "layout": "side",
+      "wave": 4,
+      "recommended": true
+    },
+    {
+      "id": "philosopher_seal",
+      "name": "Selo alquimico",
+      "desc": "Triangulo inscrito em circulo e quadrado",
+      "category": "alchemy",
+      "layout": "side",
+      "wave": 4,
+      "recommended": false
+    },
+    {
+      "id": "crucible_glow",
+      "name": "Cadinho",
+      "desc": "Taca de fusao com brasa interna",
+      "category": "alchemy",
+      "layout": "side",
+      "wave": 4,
+      "recommended": false
+    },
+    {
+      "id": "potion_round_flask",
+      "name": "Frasco redondo",
+      "desc": "Balao de fundo chato graduado",
+      "category": "alchemy",
+      "layout": "side",
+      "wave": 4,
+      "recommended": false
+    },
+    {
+      "id": "mortar_pestle",
+      "name": "Almofariz",
+      "desc": "Tigela com nivel e pilao diagonal",
+      "category": "alchemy",
+      "layout": "side",
+      "wave": 4,
+      "recommended": false
+    },
+    {
+      "id": "ouroboros_ring",
+      "name": "Ouroboros",
+      "desc": "Anel serpente continuo com cauda",
+      "category": "alchemy",
+      "layout": "side",
+      "wave": 4,
+      "recommended": false
+    },
+    {
+      "id": "crystal_cluster",
+      "name": "Drusa cristal",
+      "desc": "5 prismas minerais em leque",
+      "category": "alchemy",
+      "layout": "side",
+      "wave": 4,
+      "recommended": false
+    },
+    {
+      "id": "transmute_circle",
+      "name": "Circulo transmuta",
+      "desc": "Hexagrama com anel de progresso",
+      "category": "alchemy",
+      "layout": "side",
+      "wave": 4,
+      "recommended": false
+    },
+    {
+      "id": "bunsen_flame",
+      "name": "Chama Bunsen",
+      "desc": "Cone duplo interno e externo",
+      "category": "alchemy",
+      "layout": "side",
+      "wave": 4,
+      "recommended": false
+    },
+    {
+      "id": "centrifuge_rotor",
+      "name": "Centrifuga",
+      "desc": "6 cavidades radiais preenchidas",
+      "category": "alchemy",
+      "layout": "side",
+      "wave": 4,
+      "recommended": false
+    },
+    {
+      "id": "dropper_vial",
+      "name": "Conta-gotas",
+      "desc": "Ampola fina com menisco e gota",
+      "category": "alchemy",
+      "layout": "side",
+      "wave": 4,
+      "recommended": false
+    },
+    {
+      "id": "balance_scales",
+      "name": "Balanca analitica",
+      "desc": "Travessao inclinado com dois pratos",
+      "category": "alchemy",
+      "layout": "side",
+      "wave": 4,
+      "recommended": false
+    },
+    {
+      "id": "ph_litmus_bar",
+      "name": "Fita de pH",
+      "desc": "10 blocos de escala acido-base",
+      "category": "alchemy",
+      "layout": "row",
+      "wave": 4,
+      "recommended": false
+    },
+    {
+      "id": "titration_burette",
+      "name": "Bureta linear",
+      "desc": "Tubo graduado com torneira na ponta",
+      "category": "alchemy",
+      "layout": "row",
+      "wave": 4,
+      "recommended": false
+    },
+    {
+      "id": "chromatogram_bar",
+      "name": "Cromatografia",
+      "desc": "Faixas de separacao por solvente",
+      "category": "alchemy",
+      "layout": "row",
+      "wave": 4,
+      "recommended": false
+    },
+    {
+      "id": "crystal_lattice_bar",
+      "name": "Rede cristalina",
+      "desc": "Losangos ligados em cadeia",
+      "category": "alchemy",
+      "layout": "row",
+      "wave": 4,
+      "recommended": false
+    },
+    {
+      "id": "condenser_coil_bar",
+      "name": "Serpentina",
+      "desc": "Espiral horizontal de destilacao",
+      "category": "alchemy",
+      "layout": "row",
+      "wave": 4,
+      "recommended": false
+    },
+    {
+      "id": "reagent_racks_bar",
+      "name": "Estante de tubos",
+      "desc": "8 micro-tubos enfileirados",
+      "category": "alchemy",
+      "layout": "row",
+      "wave": 4,
+      "recommended": false
+    },
+    {
+      "id": "catalyst_arrows",
+      "name": "Reacao catalise",
+      "desc": "Setas reversiveis de equilibrio",
+      "category": "alchemy",
+      "layout": "row",
+      "wave": 4,
+      "recommended": false
+    },
+    {
+      "id": "distill_drops_bar",
+      "name": "Destilado",
+      "desc": "Gotas horizontais em cadencia",
+      "category": "alchemy",
+      "layout": "row",
+      "wave": 4,
+      "recommended": false
+    },
+    {
+      "id": "lotus_petals",
+      "name": "Flor de lotus",
+      "desc": "Coroa de 7 petalas que se acendem",
+      "category": "botanical",
+      "layout": "side",
+      "wave": 5,
+      "recommended": true
+    },
+    {
+      "id": "monstera_leaf",
+      "name": "Costela de Adao",
+      "desc": "Folha recortada com nivel vertical",
+      "category": "botanical",
+      "layout": "side",
+      "wave": 5,
+      "recommended": false
+    },
+    {
+      "id": "sunflower_spiral",
+      "name": "Filotaxia girassol",
+      "desc": "Espiral de sementes Fibonacci",
+      "category": "botanical",
+      "layout": "side",
+      "wave": 5,
+      "recommended": false
+    },
+    {
+      "id": "acorn_cup",
+      "name": "Bolota carvalho",
+      "desc": "Fruto com capula hachurada",
+      "category": "botanical",
+      "layout": "side",
+      "wave": 5,
+      "recommended": false
+    },
+    {
+      "id": "clover_four",
+      "name": "Trevo 4 folhas",
+      "desc": "4 foliolos preenchidos em ordem",
+      "category": "botanical",
+      "layout": "side",
+      "wave": 5,
+      "recommended": false
+    },
+    {
+      "id": "pinecone_scales",
+      "name": "Pinha escamas",
+      "desc": "Escamas sobrepostas em cone",
+      "category": "botanical",
+      "layout": "side",
+      "wave": 5,
+      "recommended": false
+    },
+    {
+      "id": "cactus_saguaro",
+      "name": "Cacto saguaro",
+      "desc": "Silhueta com dois bracos preenchida",
+      "category": "botanical",
+      "layout": "side",
+      "wave": 5,
+      "recommended": false
+    },
+    {
+      "id": "bonsai_canopy",
+      "name": "Copa bonsai",
+      "desc": "Nuvem de folhagem sobre tronco",
+      "category": "botanical",
+      "layout": "side",
+      "wave": 5,
+      "recommended": false
+    },
+    {
+      "id": "mushroom_cap",
+      "name": "Cogumelo",
+      "desc": "Chapeu cupula com lamelas e caule",
+      "category": "botanical",
+      "layout": "side",
+      "wave": 5,
+      "recommended": false
+    },
+    {
+      "id": "seed_sprout",
+      "name": "Broto semente",
+      "desc": "Semente com duas folhas crescentes",
+      "category": "botanical",
+      "layout": "side",
+      "wave": 5,
+      "recommended": false
+    },
+    {
+      "id": "dandelion_puff",
+      "name": "Dente-de-leao",
+      "desc": "Raio de plumas ao redor do centro",
+      "category": "botanical",
+      "layout": "side",
+      "wave": 5,
+      "recommended": false
+    },
+    {
+      "id": "terrarium_dome",
+      "name": "Terrario vidro",
+      "desc": "Campanula com camadas de solo e planta",
+      "category": "botanical",
+      "layout": "side",
+      "wave": 5,
+      "recommended": false
+    },
+    {
+      "id": "fern_frond_bar",
+      "name": "Samambaia",
+      "desc": "Haste com foliolos pareados",
+      "category": "botanical",
+      "layout": "row",
+      "wave": 5,
+      "recommended": false
+    },
+    {
+      "id": "vine_tendril_bar",
+      "name": "Trepadeira",
+      "desc": "Ramo sinuoso com folhas alternadas",
+      "category": "botanical",
+      "layout": "row",
+      "wave": 5,
+      "recommended": false
+    },
+    {
+      "id": "pollen_chain_bar",
+      "name": "Esporos polen",
+      "desc": "Graos de tamanhos organicos",
+      "category": "botanical",
+      "layout": "row",
+      "wave": 5,
+      "recommended": false
+    },
+    {
+      "id": "root_network_bar",
+      "name": "Raizes solo",
+      "desc": "Trilha ramificada de absorcao",
+      "category": "botanical",
+      "layout": "row",
+      "wave": 5,
+      "recommended": false
+    },
+    {
+      "id": "bamboo_nodes_bar",
+      "name": "Gomos de bambu",
+      "desc": "6 entrenos cilindricos em linha",
+      "category": "botanical",
+      "layout": "row",
+      "wave": 5,
+      "recommended": false
+    },
+    {
+      "id": "petal_row_bar",
+      "name": "Fila de petalas",
+      "desc": "7 gotas-petala inclinadas",
+      "category": "botanical",
+      "layout": "row",
+      "wave": 5,
+      "recommended": false
+    },
+    {
+      "id": "wheat_ear_bar",
+      "name": "Espiga trigo",
+      "desc": "Graos diagonais espelhados",
+      "category": "botanical",
+      "layout": "row",
+      "wave": 5,
+      "recommended": false
+    },
+    {
+      "id": "moss_strata_bar",
+      "name": "Camadas musgo",
+      "desc": "Faixa organica com borda ondulada",
+      "category": "botanical",
+      "layout": "row",
+      "wave": 5,
+      "recommended": false
+    },
+    {
+      "id": "topo_contours",
+      "name": "Curvas de nivel",
+      "desc": "4 isolinhas topograficas concentricas",
+      "category": "cartography",
+      "layout": "side",
+      "wave": 5,
+      "recommended": true
+    },
+    {
+      "id": "globe_meridians",
+      "name": "Globo meridianos",
+      "desc": "Esfera com paralelos e meridianos",
+      "category": "cartography",
+      "layout": "side",
+      "wave": 5,
+      "recommended": false
+    },
+    {
+      "id": "map_pin_drop",
+      "name": "Alfinete mapa",
+      "desc": "Marcador gota invertida com nivel",
+      "category": "cartography",
+      "layout": "side",
+      "wave": 5,
+      "recommended": false
+    },
+    {
+      "id": "compass_caliper",
+      "name": "Compasso mapa",
+      "desc": "Pernas abertas sobre arco de rumo",
+      "category": "cartography",
+      "layout": "side",
+      "wave": 5,
+      "recommended": false
+    },
+    {
+      "id": "triangulation_net",
+      "name": "Triangulacao",
+      "desc": "Malha geodesica de vertices ativos",
+      "category": "cartography",
+      "layout": "side",
+      "wave": 5,
+      "recommended": false
+    },
+    {
+      "id": "radar_island",
+      "name": "Ilha carta",
+      "desc": "Contorno insular com anel batimetrico",
+      "category": "cartography",
+      "layout": "side",
+      "wave": 5,
+      "recommended": false
+    },
+    {
+      "id": "grid_utm_cell",
+      "name": "Quadrante UTM",
+      "desc": "Grade 3x3 com coordenadas ativas",
+      "category": "cartography",
+      "layout": "side",
+      "wave": 5,
+      "recommended": false
+    },
+    {
+      "id": "north_arrow_geo",
+      "name": "Seta Norte",
+      "desc": "Agulha bipartida estilo carta antiga",
+      "category": "cartography",
+      "layout": "side",
+      "wave": 5,
+      "recommended": false
+    },
+    {
+      "id": "theodolite_dial",
+      "name": "Teodolito",
+      "desc": "Circulo horizontal graduado com vernier",
+      "category": "cartography",
+      "layout": "side",
+      "wave": 5,
+      "recommended": false
+    },
+    {
+      "id": "volcano_caldera",
+      "name": "Caldeira relevo",
+      "desc": "Cratera em aneis de altitude",
+      "category": "cartography",
+      "layout": "side",
+      "wave": 5,
+      "recommended": false
+    },
+    {
+      "id": "river_delta",
+      "name": "Delta fluvial",
+      "desc": "Bifurcacoes que se preenchem",
+      "category": "cartography",
+      "layout": "side",
+      "wave": 5,
+      "recommended": false
+    },
+    {
+      "id": "benchmark_disc",
+      "name": "Marco geodesico",
+      "desc": "Disco metalico com triangulo central",
+      "category": "cartography",
+      "layout": "side",
+      "wave": 5,
+      "recommended": false
+    },
+    {
+      "id": "scale_bar_map",
+      "name": "Escala grafica",
+      "desc": "Barra alternada preto/cor de mapa",
+      "category": "cartography",
+      "layout": "row",
+      "wave": 5,
+      "recommended": false
+    },
+    {
+      "id": "elevation_profile",
+      "name": "Perfil altimetrico",
+      "desc": "Silhueta de montanha preenchida",
+      "category": "cartography",
+      "layout": "row",
+      "wave": 5,
+      "recommended": false
+    },
+    {
+      "id": "route_waypoints",
+      "name": "Rota pontos",
+      "desc": "Linha tracejada com 5 waypoints",
+      "category": "cartography",
+      "layout": "row",
+      "wave": 5,
+      "recommended": false
+    },
+    {
+      "id": "latitude_ruler",
+      "name": "Regua latitude",
+      "desc": "Ticks de graus e minutos",
+      "category": "cartography",
+      "layout": "row",
+      "wave": 5,
+      "recommended": false
+    },
+    {
+      "id": "contour_bands_h",
+      "name": "Faixas hipsometria",
+      "desc": "Degraus de altitude em linha",
+      "category": "cartography",
+      "layout": "row",
+      "wave": 5,
+      "recommended": false
+    },
+    {
+      "id": "border_dash_bar",
+      "name": "Fronteira mapa",
+      "desc": "Tracos e cruzes cartograficas",
+      "category": "cartography",
+      "layout": "row",
+      "wave": 5,
+      "recommended": false
+    },
+    {
+      "id": "highway_milepost",
+      "name": "Marcos km",
+      "desc": "Postes numerados ao longo da via",
+      "category": "cartography",
+      "layout": "row",
+      "wave": 5,
+      "recommended": false
+    },
+    {
+      "id": "bathymetry_bar",
+      "name": "Batimetria",
+      "desc": "Profundidade escalonada sob superficie",
+      "category": "cartography",
+      "layout": "row",
+      "wave": 5,
+      "recommended": false
+    },
+    {
+      "id": "eurorack_knob",
+      "name": "Knob Eurorack",
+      "desc": "Potenciometro serrilhado com arco LED",
+      "category": "studio_synth",
+      "layout": "side",
+      "wave": 5,
+      "recommended": true
+    },
+    {
+      "id": "adsr_envelope",
+      "name": "Envelope ADSR",
+      "desc": "Curva Attack-Decay-Sustain-Release",
+      "category": "studio_synth",
+      "layout": "side",
+      "wave": 5,
+      "recommended": false
+    },
+    {
+      "id": "osc_sine_scope",
+      "name": "Oscilador seno",
+      "desc": "Onda senoidal em visor circular",
+      "category": "studio_synth",
+      "layout": "side",
+      "wave": 5,
+      "recommended": false
+    },
+    {
+      "id": "osc_saw_scope",
+      "name": "Dente de serra",
+      "desc": "Forma de onda sawtooth em quadro",
+      "category": "studio_synth",
+      "layout": "side",
+      "wave": 5,
+      "recommended": false
+    },
+    {
+      "id": "filter_cutoff",
+      "name": "Filtro Low-Pass",
+      "desc": "Curva de corte com pico de ressonancia",
+      "category": "studio_synth",
+      "layout": "side",
+      "wave": 5,
+      "recommended": false
+    },
+    {
+      "id": "lfo_phase_wheel",
+      "name": "Fase LFO",
+      "desc": "Circulo de fase com ponto modulador",
+      "category": "studio_synth",
+      "layout": "side",
+      "wave": 5,
+      "recommended": false
+    },
+    {
+      "id": "turntable_platter",
+      "name": "Prato DJ",
+      "desc": "Disco com braco tonearm angular",
+      "category": "studio_synth",
+      "layout": "side",
+      "wave": 5,
+      "recommended": false
+    },
+    {
+      "id": "drum_pad_2x2",
+      "name": "Pads MPC 2x2",
+      "desc": "4 pads quadrados com iluminacao",
+      "category": "studio_synth",
+      "layout": "side",
+      "wave": 5,
+      "recommended": false
+    },
+    {
+      "id": "tube_amp_glow",
+      "name": "Valvula amp",
+      "desc": "Bulbo de vidro com filamento aceso",
+      "category": "studio_synth",
+      "layout": "side",
+      "wave": 5,
+      "recommended": false
+    },
+    {
+      "id": "pitch_wheel_v",
+      "name": "Pitch bend",
+      "desc": "Roda vertical serrilhada com centro",
+      "category": "studio_synth",
+      "layout": "side",
+      "wave": 5,
+      "recommended": false
+    },
+    {
+      "id": "patch_bay_hex",
+      "name": "Patchbay 6x",
+      "desc": "6 conectores P2 hexagonais ativos",
+      "category": "studio_synth",
+      "layout": "side",
+      "wave": 5,
+      "recommended": false
+    },
+    {
+      "id": "stroboscope_ring",
+      "name": "Estroboscopio",
+      "desc": "Pontos de sincronismo perifericos",
+      "category": "studio_synth",
+      "layout": "side",
+      "wave": 5,
+      "recommended": false
+    },
+    {
+      "id": "step_seq_16",
+      "name": "Sequenciador 8x",
+      "desc": "8 passos com LED superior",
+      "category": "studio_synth",
+      "layout": "row",
+      "wave": 5,
+      "recommended": false
+    },
+    {
+      "id": "piano_roll_bar",
+      "name": "Piano roll",
+      "desc": "Teclas brancas e pretas acesas",
+      "category": "studio_synth",
+      "layout": "row",
+      "wave": 5,
+      "recommended": false
+    },
+    {
+      "id": "crossfader_dj",
+      "name": "Crossfader DJ",
+      "desc": "Trilha com alavanca T central",
+      "category": "studio_synth",
+      "layout": "row",
+      "wave": 5,
+      "recommended": false
+    },
+    {
+      "id": "ribbon_controller",
+      "name": "Fita synth",
+      "desc": "Sensor continuo com cursor fino",
+      "category": "studio_synth",
+      "layout": "row",
+      "wave": 5,
+      "recommended": false
+    },
+    {
+      "id": "midi_velocity_bar",
+      "name": "Velocidade MIDI",
+      "desc": "Barras crescentes de dinamica",
+      "category": "studio_synth",
+      "layout": "row",
+      "wave": 5,
+      "recommended": false
+    },
+    {
+      "id": "tape_delay_bar",
+      "name": "Eco de fita",
+      "desc": "Pulsos decrescentes de feedback",
+      "category": "studio_synth",
+      "layout": "row",
+      "wave": 5,
+      "recommended": false
+    },
+    {
+      "id": "chord_grid_bar",
+      "name": "Acordes grade",
+      "desc": "Blocos harmonicos em trilha",
+      "category": "studio_synth",
+      "layout": "row",
+      "wave": 5,
+      "recommended": false
+    },
+    {
+      "id": "vu_led_bridge",
+      "name": "Ponte VU LED",
+      "desc": "12 segmentos estreitos com pico",
+      "category": "studio_synth",
+      "layout": "row",
+      "wave": 5,
+      "recommended": false
+    },
+    {
+      "id": "bourdon_gauge",
+      "name": "Manometro Bourdon",
+      "desc": "Mostrador industrial com parafuso e agulha",
+      "category": "hydraulics",
+      "layout": "side",
+      "wave": 6,
+      "recommended": true
+    },
+    {
+      "id": "gate_valve_wheel",
+      "name": "Volante valvula",
+      "desc": "Roda industrial de 5 raios com anel",
+      "category": "hydraulics",
+      "layout": "side",
+      "wave": 6,
+      "recommended": false
+    },
+    {
+      "id": "piston_cylinder",
+      "name": "Pistao hidraulico",
+      "desc": "Camara vertical com haste e embolo",
+      "category": "hydraulics",
+      "layout": "side",
+      "wave": 6,
+      "recommended": false
+    },
+    {
+      "id": "gear_pump_twin",
+      "name": "Bomba engrenagem",
+      "desc": "Duas rodas dentadas acopladas",
+      "category": "hydraulics",
+      "layout": "side",
+      "wave": 6,
+      "recommended": false
+    },
+    {
+      "id": "pressure_vessel",
+      "name": "Vaso de pressao",
+      "desc": "Tanque capsula com costura e nivel",
+      "category": "hydraulics",
+      "layout": "side",
+      "wave": 6,
+      "recommended": false
+    },
+    {
+      "id": "impeller_blades",
+      "name": "Rotor bomba",
+      "desc": "6 pas curvas dentro de voluta",
+      "category": "hydraulics",
+      "layout": "side",
+      "wave": 6,
+      "recommended": false
+    },
+    {
+      "id": "oil_sight_dome",
+      "name": "Visor de oleo",
+      "desc": "Olho de boi com nivel horizontal",
+      "category": "hydraulics",
+      "layout": "side",
+      "wave": 6,
+      "recommended": false
+    },
+    {
+      "id": "flywheel_spokes",
+      "name": "Volante inercia",
+      "desc": "Aro pesado com setores preenchidos",
+      "category": "hydraulics",
+      "layout": "side",
+      "wave": 6,
+      "recommended": false
+    },
+    {
+      "id": "steam_boiler_dial",
+      "name": "Caldeira vapor",
+      "desc": "Semiarco com zona vermelha e pino",
+      "category": "hydraulics",
+      "layout": "side",
+      "wave": 6,
+      "recommended": false
+    },
+    {
+      "id": "check_valve_ball",
+      "name": "Valvula esfera",
+      "desc": "Esfera sobre assento conico",
+      "category": "hydraulics",
+      "layout": "side",
+      "wave": 6,
+      "recommended": false
+    },
+    {
+      "id": "silo_hopper",
+      "name": "Silo funil",
+      "desc": "Deposito com base conica preenchido",
+      "category": "hydraulics",
+      "layout": "side",
+      "wave": 6,
+      "recommended": false
+    },
+    {
+      "id": "pipe_flange_ring",
+      "name": "Flange 8 furos",
+      "desc": "Anel de tubulacao com 8 parafusos",
+      "category": "hydraulics",
+      "layout": "side",
+      "wave": 6,
+      "recommended": false
+    },
+    {
+      "id": "pipe_flow_bar",
+      "name": "Fluxo tubulacao",
+      "desc": "Tubo com flanges e setas de vazao",
+      "category": "hydraulics",
+      "layout": "row",
+      "wave": 6,
+      "recommended": false
+    },
+    {
+      "id": "hydraulic_ram_h",
+      "name": "Atuador linear",
+      "desc": "Cilindro horizontal com haste telescopica",
+      "category": "hydraulics",
+      "layout": "row",
+      "wave": 6,
+      "recommended": false
+    },
+    {
+      "id": "venturi_tube_bar",
+      "name": "Tubo Venturi",
+      "desc": "Conduto estreitado no centro",
+      "category": "hydraulics",
+      "layout": "row",
+      "wave": 6,
+      "recommended": false
+    },
+    {
+      "id": "bellows_bar",
+      "name": "Fole sanfonado",
+      "desc": "Gomos em zigue-zague comprimidos",
+      "category": "hydraulics",
+      "layout": "row",
+      "wave": 6,
+      "recommended": false
+    },
+    {
+      "id": "manifold_ports",
+      "name": "Manifold 6 vias",
+      "desc": "Bloco com 6 saidas iluminadas",
+      "category": "hydraulics",
+      "layout": "row",
+      "wave": 6,
+      "recommended": false
+    },
+    {
+      "id": "conveyor_rollers",
+      "name": "Esteira roletes",
+      "desc": "Roletes circulares sob carga",
+      "category": "hydraulics",
+      "layout": "row",
+      "wave": 6,
+      "recommended": false
+    },
+    {
+      "id": "pressure_ticks_h",
+      "name": "Escala PSI",
+      "desc": "Regua industrial com zona de alivio",
+      "category": "hydraulics",
+      "layout": "row",
+      "wave": 6,
+      "recommended": false
+    },
+    {
+      "id": "cooling_fins_bar",
+      "name": "Aletas radiador",
+      "desc": "Laminas verticais dissipadoras",
+      "category": "hydraulics",
+      "layout": "row",
+      "wave": 6,
+      "recommended": false
+    },
+    {
+      "id": "origami_crane",
+      "name": "Tsuru origami",
+      "desc": "Silhueta geometrica dobrada",
+      "category": "origami",
+      "layout": "side",
+      "wave": 6,
+      "recommended": true
+    },
+    {
+      "id": "paper_pinwheel",
+      "name": "Catavento papel",
+      "desc": "4 pas triangulares dobradas",
+      "category": "origami",
+      "layout": "side",
+      "wave": 6,
+      "recommended": false
+    },
+    {
+      "id": "folded_envelope",
+      "name": "Envelope dobra",
+      "desc": "Quadrado com abas diagonais",
+      "category": "origami",
+      "layout": "side",
+      "wave": 6,
+      "recommended": false
+    },
+    {
+      "id": "shuriken_fold",
+      "name": "Estrela papel",
+      "desc": "4 pontas cruzadas em dobra",
+      "category": "origami",
+      "layout": "side",
+      "wave": 6,
+      "recommended": false
+    },
+    {
+      "id": "paper_boat",
+      "name": "Barquinho papel",
+      "desc": "Casco trapezio com vela triangular",
+      "category": "origami",
+      "layout": "side",
+      "wave": 6,
+      "recommended": false
+    },
+    {
+      "id": "kabuto_helmet",
+      "name": "Elmo kabuto",
+      "desc": "Poligono simetrico com chifres",
+      "category": "origami",
+      "layout": "side",
+      "wave": 6,
+      "recommended": false
+    },
+    {
+      "id": "fortune_teller",
+      "name": "Come-come papel",
+      "desc": "4 quadrantes dobrados ao centro",
+      "category": "origami",
+      "layout": "side",
+      "wave": 6,
+      "recommended": false
+    },
+    {
+      "id": "prism_octahedron",
+      "name": "Octaedro papel",
+      "desc": "Facetas triangulares sombreadas",
+      "category": "origami",
+      "layout": "side",
+      "wave": 6,
+      "recommended": false
+    },
+    {
+      "id": "fan_pleated",
+      "name": "Leque plissado",
+      "desc": "Semicirculo de dobras radiais",
+      "category": "origami",
+      "layout": "side",
+      "wave": 6,
+      "recommended": false
+    },
+    {
+      "id": "bookmark_corner",
+      "name": "Cantoneira dobra",
+      "desc": "Triangulo de pagina dobrada",
+      "category": "origami",
+      "layout": "side",
+      "wave": 6,
+      "recommended": false
+    },
+    {
+      "id": "paper_lantern",
+      "name": "Lanterna papel",
+      "desc": "Gomos verticais curvados",
+      "category": "origami",
+      "layout": "side",
+      "wave": 6,
+      "recommended": false
+    },
+    {
+      "id": "tessellation_hex",
+      "name": "Tesselacao dobra",
+      "desc": "Estrela hexagonal facetada",
+      "category": "origami",
+      "layout": "side",
+      "wave": 6,
+      "recommended": false
+    },
+    {
+      "id": "accordion_fold_bar",
+      "name": "Sanfona papel",
+      "desc": "Faixas inclinadas alternando sombra",
+      "category": "origami",
+      "layout": "row",
+      "wave": 6,
+      "recommended": false
+    },
+    {
+      "id": "paper_plane_bar",
+      "name": "Aviaozinho trilha",
+      "desc": "Rastro fino com aviao na ponta",
+      "category": "origami",
+      "layout": "row",
+      "wave": 6,
+      "recommended": false
+    },
+    {
+      "id": "ribbon_cut_bar",
+      "name": "Fita bandeirinha",
+      "desc": "Faixa com entalhe em V na ponta",
+      "category": "origami",
+      "layout": "row",
+      "wave": 6,
+      "recommended": false
+    },
+    {
+      "id": "origami_triangles",
+      "name": "Triangulos dobra",
+      "desc": "Serie alternada ponta-cima/baixo",
+      "category": "origami",
+      "layout": "row",
+      "wave": 6,
+      "recommended": false
+    },
+    {
+      "id": "kirigami_slits",
+      "name": "Kirigami cortes",
+      "desc": "Cortes paralelos em papel",
+      "category": "origami",
+      "layout": "row",
+      "wave": 6,
+      "recommended": false
+    },
+    {
+      "id": "washi_tape_bar",
+      "name": "Fita washi",
+      "desc": "Tira com bordas serrilhadas",
+      "category": "origami",
+      "layout": "row",
+      "wave": 6,
+      "recommended": false
+    },
+    {
+      "id": "folded_steps_bar",
+      "name": "Dobras degrau",
+      "desc": "Fita em perspectiva dobrada",
+      "category": "origami",
+      "layout": "row",
+      "wave": 6,
+      "recommended": false
+    },
+    {
+      "id": "stamp_perf_bar",
+      "name": "Selo picotado",
+      "desc": "Barra com picote semicircular",
+      "category": "origami",
+      "layout": "row",
+      "wave": 6,
+      "recommended": false
+    },
+    {
+      "id": "anemometer_cups",
+      "name": "Anemometro",
+      "desc": "3 conchas rotativas com anel de vento",
+      "category": "meteorology",
+      "layout": "side",
+      "wave": 6,
+      "recommended": true
+    },
+    {
+      "id": "barometer_dial",
+      "name": "Barometro aneroid",
+      "desc": "Mostrador de pressao com referencia",
+      "category": "meteorology",
+      "layout": "side",
+      "wave": 6,
+      "recommended": false
+    },
+    {
+      "id": "rain_gauge_v",
+      "name": "Pluviometro",
+      "desc": "Funil e proveta graduada de chuva",
+      "category": "meteorology",
+      "layout": "side",
+      "wave": 6,
+      "recommended": false
+    },
+    {
+      "id": "cyclone_eye",
+      "name": "Olho de ciclone",
+      "desc": "Duas faixas espirais convergentes",
+      "category": "meteorology",
+      "layout": "side",
+      "wave": 6,
+      "recommended": false
+    },
+    {
+      "id": "hygrometer_drop",
+      "name": "Higrometro",
+      "desc": "Gota com arco de umidade externo",
+      "category": "meteorology",
+      "layout": "side",
+      "wave": 6,
+      "recommended": false
+    },
+    {
+      "id": "uv_index_arc",
+      "name": "Indice UV",
+      "desc": "Arco de 5 blocos de radiacao",
+      "category": "meteorology",
+      "layout": "side",
+      "wave": 6,
+      "recommended": false
+    },
+    {
+      "id": "wind_vane_rose",
+      "name": "Biruta vento",
+      "desc": "Anel com seta de direcao de vento",
+      "category": "meteorology",
+      "layout": "side",
+      "wave": 6,
+      "recommended": false
+    },
+    {
+      "id": "cloud_density",
+      "name": "Cobertura nuvem",
+      "desc": "Silhueta de nuvem preenchida",
+      "category": "meteorology",
+      "layout": "side",
+      "wave": 6,
+      "recommended": false
+    },
+    {
+      "id": "snowflake_crystal",
+      "name": "Cristal neve",
+      "desc": "6 bracos ramificados acesos",
+      "category": "meteorology",
+      "layout": "side",
+      "wave": 6,
+      "recommended": false
+    },
+    {
+      "id": "storm_cell_radar",
+      "name": "Celula temporal",
+      "desc": "Aneis de precipitacao sobre grade",
+      "category": "meteorology",
+      "layout": "side",
+      "wave": 6,
+      "recommended": false
+    },
+    {
+      "id": "sun_elevation_h",
+      "name": "Altura solar",
+      "desc": "Arco diurno com sol posicionado",
+      "category": "meteorology",
+      "layout": "side",
+      "wave": 6,
+      "recommended": false
+    },
+    {
+      "id": "dew_point_ring",
+      "name": "Ponto de orvalho",
+      "desc": "Anel duplo temperatura x umidade",
+      "category": "meteorology",
+      "layout": "side",
+      "wave": 6,
+      "recommended": false
+    },
+    {
+      "id": "beaufort_bar",
+      "name": "Escala Beaufort",
+      "desc": "10 blocos de intensidade de vento",
+      "category": "meteorology",
+      "layout": "row",
+      "wave": 6,
+      "recommended": false
+    },
+    {
+      "id": "isobar_waves_bar",
+      "name": "Isobaras",
+      "desc": "Linhas paralelas de pressao",
+      "category": "meteorology",
+      "layout": "row",
+      "wave": 6,
+      "recommended": false
+    },
+    {
+      "id": "wind_sock_bar",
+      "name": "Biruta conica",
+      "desc": "Cone listrado horizontal",
+      "category": "meteorology",
+      "layout": "row",
+      "wave": 6,
+      "recommended": false
+    },
+    {
+      "id": "rain_streaks_bar",
+      "name": "Chuva obliqua",
+      "desc": "Tracos de chuva em cadencia",
+      "category": "meteorology",
+      "layout": "row",
+      "wave": 6,
+      "recommended": false
+    },
+    {
+      "id": "thermal_front_bar",
+      "name": "Frente termica",
+      "desc": "Linha com triangulos e semicirculos",
+      "category": "meteorology",
+      "layout": "row",
+      "wave": 6,
+      "recommended": false
+    },
+    {
+      "id": "visibility_fog_bar",
+      "name": "Visibilidade",
+      "desc": "Barras de opacidade progressiva",
+      "category": "meteorology",
+      "layout": "row",
+      "wave": 6,
+      "recommended": false
+    },
+    {
+      "id": "lightning_bar",
+      "name": "Descarga raio",
+      "desc": "Linha quebrada eletrica horizontal",
+      "category": "meteorology",
+      "layout": "row",
+      "wave": 6,
+      "recommended": false
+    },
+    {
+      "id": "aqi_blocks_bar",
+      "name": "Qualidade do ar",
+      "desc": "6 blocos AQI com ponteiro",
+      "category": "meteorology",
+      "layout": "row",
+      "wave": 6,
+      "recommended": false
+    },
+    {
+      "id": "gforce_circle",
+      "name": "Medidor Forca G",
+      "desc": "Alvo 2G com ponto de aceleracao",
+      "category": "telemetry_f1",
+      "layout": "side",
+      "wave": 7,
+      "recommended": true
+    },
+    {
+      "id": "tyre_wear_ring",
+      "name": "Desgaste pneu",
+      "desc": "Pneu slick com banda lateral colorida",
+      "category": "telemetry_f1",
+      "layout": "side",
+      "wave": 7,
+      "recommended": false
+    },
+    {
+      "id": "ers_harvest_arc",
+      "name": "Bateria ERS",
+      "desc": "Arco duplo carga e deploy hibrido",
+      "category": "telemetry_f1",
+      "layout": "side",
+      "wave": 7,
+      "recommended": false
+    },
+    {
+      "id": "steering_wheel_hud",
+      "name": "Volante F1",
+      "desc": "Moldura de volante com barra superior",
+      "category": "telemetry_f1",
+      "layout": "side",
+      "wave": 7,
+      "recommended": false
+    },
+    {
+      "id": "brake_temp_disc",
+      "name": "Temp freio carbono",
+      "desc": "Disco com halo termico ativo",
+      "category": "telemetry_f1",
+      "layout": "side",
+      "wave": 7,
+      "recommended": false
+    },
+    {
+      "id": "lap_sector_ring",
+      "name": "Setores volta",
+      "desc": "Anel dividido em S1, S2 e S3",
+      "category": "telemetry_f1",
+      "layout": "side",
+      "wave": 7,
+      "recommended": false
+    },
+    {
+      "id": "apex_corner_arc",
+      "name": "Curva apex",
+      "desc": "Tangente de curva com ponto ideal",
+      "category": "telemetry_f1",
+      "layout": "side",
+      "wave": 7,
+      "recommended": false
+    },
+    {
+      "id": "pit_stop_timer",
+      "name": "Crono pit stop",
+      "desc": "Anel ultrarrapido com ticks 0.1s",
+      "category": "telemetry_f1",
+      "layout": "side",
+      "wave": 7,
+      "recommended": false
+    },
+    {
+      "id": "aero_downforce",
+      "name": "Downforce asa",
+      "desc": "Perfil aerodinamico com vetores",
+      "category": "telemetry_f1",
+      "layout": "side",
+      "wave": 7,
+      "recommended": false
+    },
+    {
+      "id": "fuel_mix_dial",
+      "name": "Mapa motor",
+      "desc": "Seletor rotativo de 6 posicoes",
+      "category": "telemetry_f1",
+      "layout": "side",
+      "wave": 7,
+      "recommended": false
+    },
+    {
+      "id": "suspension_travel",
+      "name": "Curso suspensao",
+      "desc": "Amortecedor vertical comprimido",
+      "category": "telemetry_f1",
+      "layout": "side",
+      "wave": 7,
+      "recommended": false
+    },
+    {
+      "id": "podium_steps",
+      "name": "Podio F1",
+      "desc": "3 degraus P2-P1-P3 preenchidos",
+      "category": "telemetry_f1",
+      "layout": "side",
+      "wave": 7,
+      "recommended": false
+    },
+    {
+      "id": "drs_flap_bar",
+      "name": "Zona DRS",
+      "desc": "Barra com aba articulada aberta",
+      "category": "telemetry_f1",
+      "layout": "row",
+      "wave": 7,
+      "recommended": false
+    },
+    {
+      "id": "throttle_brake_bar",
+      "name": "Pedal acelerador",
+      "desc": "Trilha larga de pressao de pedal",
+      "category": "telemetry_f1",
+      "layout": "row",
+      "wave": 7,
+      "recommended": false
+    },
+    {
+      "id": "slipstream_bar",
+      "name": "Vacuo aero",
+      "desc": "Linhas de fluxo convergentes",
+      "category": "telemetry_f1",
+      "layout": "row",
+      "wave": 7,
+      "recommended": false
+    },
+    {
+      "id": "sector_split_bar",
+      "name": "Parciais S1-S2-S3",
+      "desc": "3 blocos de setor com divisores",
+      "category": "telemetry_f1",
+      "layout": "row",
+      "wave": 7,
+      "recommended": false
+    },
+    {
+      "id": "kerb_rumble_bar",
+      "name": "Zebra de pista",
+      "desc": "Blocos alternados inclinado pista",
+      "category": "telemetry_f1",
+      "layout": "row",
+      "wave": 7,
+      "recommended": false
+    },
+    {
+      "id": "delta_time_bar",
+      "name": "Delta volta",
+      "desc": "Barra bipolar com zero central",
+      "category": "telemetry_f1",
+      "layout": "row",
+      "wave": 7,
+      "recommended": false
+    },
+    {
+      "id": "pit_limiter_bar",
+      "name": "Limitador boxes",
+      "desc": "Trilha com blocos de seguranca",
+      "category": "telemetry_f1",
+      "layout": "row",
+      "wave": 7,
+      "recommended": false
+    },
+    {
+      "id": "starting_lights_bar",
+      "name": "Luzes largada",
+      "desc": "5 farois circulares em linha",
+      "category": "telemetry_f1",
+      "layout": "row",
+      "wave": 7,
+      "recommended": false
+    },
+    {
+      "id": "neural_ring",
+      "name": "Rede neural",
+      "desc": "6 nos em anel ligados por sinapses",
+      "category": "cybernetics",
+      "layout": "side",
+      "wave": 7,
+      "recommended": true
+    },
+    {
+      "id": "iris_scanner",
+      "name": "Scanner de iris",
+      "desc": "Aneis biometricos segmentados",
+      "category": "cybernetics",
+      "layout": "side",
+      "wave": 7,
+      "recommended": false
+    },
+    {
+      "id": "cyber_core_hex",
+      "name": "Nucleo cibernetico",
+      "desc": "Hexagono duplo com travas angulares",
+      "category": "cybernetics",
+      "layout": "side",
+      "wave": 7,
+      "recommended": false
+    },
+    {
+      "id": "synapse_hub",
+      "name": "Hub sinaptico",
+      "desc": "No central irradiando 8 dendritos",
+      "category": "cybernetics",
+      "layout": "side",
+      "wave": 7,
+      "recommended": false
+    },
+    {
+      "id": "holo_brackets",
+      "name": "Colchetes holo",
+      "desc": "Cantoneiras HUD envolvendo barra",
+      "category": "cybernetics",
+      "layout": "side",
+      "wave": 7,
+      "recommended": false
+    },
+    {
+      "id": "servo_joint",
+      "name": "Junta servo",
+      "desc": "Articulacao robotica com angulo",
+      "category": "cybernetics",
+      "layout": "side",
+      "wave": 7,
+      "recommended": false
+    },
+    {
+      "id": "lidar_sweep",
+      "name": "Scanner LiDAR",
+      "desc": "Nuvem de pontos radiais",
+      "category": "cybernetics",
+      "layout": "side",
+      "wave": 7,
+      "recommended": false
+    },
+    {
+      "id": "bionic_eye",
+      "name": "Olho bionico",
+      "desc": "Obturador de 6 laminas",
+      "category": "cybernetics",
+      "layout": "side",
+      "wave": 7,
+      "recommended": false
+    },
+    {
+      "id": "quantum_bloch",
+      "name": "Esfera Bloch",
+      "desc": "Eixos X-Y-Z com vetor de estado",
+      "category": "cybernetics",
+      "layout": "side",
+      "wave": 7,
+      "recommended": false
+    },
+    {
+      "id": "firewall_mesh",
+      "name": "Malha firewall",
+      "desc": "Escudo octogonal com grade interna",
+      "category": "cybernetics",
+      "layout": "side",
+      "wave": 7,
+      "recommended": false
+    },
+    {
+      "id": "tensor_grid",
+      "name": "Matriz tensor",
+      "desc": "Grade 3x3 de pesos ativados",
+      "category": "cybernetics",
+      "layout": "side",
+      "wave": 7,
+      "recommended": false
+    },
+    {
+      "id": "mecha_visor",
+      "name": "Visor mecha",
+      "desc": "Fenda angular com leitura central",
+      "category": "cybernetics",
+      "layout": "side",
+      "wave": 7,
+      "recommended": false
+    },
+    {
+      "id": "data_bus_bar",
+      "name": "Barramento dados",
+      "desc": "3 trilhas paralelas com pacotes",
+      "category": "cybernetics",
+      "layout": "row",
+      "wave": 7,
+      "recommended": false
+    },
+    {
+      "id": "packet_stream_bar",
+      "name": "Fluxo pacotes",
+      "desc": "Blocos de larguras variadas",
+      "category": "cybernetics",
+      "layout": "row",
+      "wave": 7,
+      "recommended": false
+    },
+    {
+      "id": "neural_weights_bar",
+      "name": "Pesos sinapse",
+      "desc": "Nos conectados por linhas de peso",
+      "category": "cybernetics",
+      "layout": "row",
+      "wave": 7,
+      "recommended": false
+    },
+    {
+      "id": "barcode_scan_bar",
+      "name": "Codigo de barras",
+      "desc": "Barras finas e grossas iluminadas",
+      "category": "cybernetics",
+      "layout": "row",
+      "wave": 7,
+      "recommended": false
+    },
+    {
+      "id": "encryption_lock_bar",
+      "name": "Chave cifra",
+      "desc": "Dentes de chave digital em linha",
+      "category": "cybernetics",
+      "layout": "row",
+      "wave": 7,
+      "recommended": false
+    },
+    {
+      "id": "heartbeat_cyber",
+      "name": "Pulso ECG cyber",
+      "desc": "Traco cardiaco estilizado",
+      "category": "cybernetics",
+      "layout": "row",
+      "wave": 7,
+      "recommended": false
+    },
+    {
+      "id": "memory_blocks_bar",
+      "name": "Alocacao RAM",
+      "desc": "Celulas de memoria contiguas",
+      "category": "cybernetics",
+      "layout": "row",
+      "wave": 7,
+      "recommended": false
+    },
+    {
+      "id": "fiber_optic_bar",
+      "name": "Fibra optica",
+      "desc": "Nucleo fino com pulso luminoso",
+      "category": "cybernetics",
+      "layout": "row",
+      "wave": 7,
+      "recommended": false
+    },
+    {
+      "id": "semaphore_signal",
+      "name": "Semaforo ferreo",
+      "desc": "Mastro com braco articulado e luz",
+      "category": "railways",
+      "layout": "side",
+      "wave": 7,
+      "recommended": true
+    },
+    {
+      "id": "train_wheel_spokes",
+      "name": "Roda locomotiva",
+      "desc": "Roda com contrapeso e biela",
+      "category": "railways",
+      "layout": "side",
+      "wave": 7,
+      "recommended": false
+    },
+    {
+      "id": "rail_crossing_x",
+      "name": "Cruz de Santo Andre",
+      "desc": "X ferroviario com duas luzes",
+      "category": "railways",
+      "layout": "side",
+      "wave": 7,
+      "recommended": false
+    },
+    {
+      "id": "tunnel_portal",
+      "name": "Portal de tunel",
+      "desc": "Arco de alvenaria com trilhos",
+      "category": "railways",
+      "layout": "side",
+      "wave": 7,
+      "recommended": false
+    },
+    {
+      "id": "signal_aspect_3",
+      "name": "Sinaleiro 3 luzes",
+      "desc": "Poste vertical com 3 lentes",
+      "category": "railways",
+      "layout": "side",
+      "wave": 7,
+      "recommended": false
+    },
+    {
+      "id": "turntable_depot",
+      "name": "Rotunda trens",
+      "desc": "Ponte giratoria com vias radiais",
+      "category": "railways",
+      "layout": "side",
+      "wave": 7,
+      "recommended": false
+    },
+    {
+      "id": "steam_gauge_loco",
+      "name": "Pressao caldeira",
+      "desc": "Mostrador vitoriano com aro duplo",
+      "category": "railways",
+      "layout": "side",
+      "wave": 7,
+      "recommended": false
+    },
+    {
+      "id": "pantograph_diamond",
+      "name": "Pantografo trem",
+      "desc": "Losango articulado sob catenaria",
+      "category": "railways",
+      "layout": "side",
+      "wave": 7,
+      "recommended": false
+    },
+    {
+      "id": "ticket_punch",
+      "name": "Bilhete picotado",
+      "desc": "Cartao com entalhes laterais",
+      "category": "railways",
+      "layout": "side",
+      "wave": 7,
+      "recommended": false
+    },
+    {
+      "id": "bell_crossing",
+      "name": "Sino passagem",
+      "desc": "Campainha circular com arco",
+      "category": "railways",
+      "layout": "side",
+      "wave": 7,
+      "recommended": false
+    },
+    {
+      "id": "switch_lever",
+      "name": "Alavanca desvio",
+      "desc": "Setor semicircular com manete",
+      "category": "railways",
+      "layout": "side",
+      "wave": 7,
+      "recommended": false
+    },
+    {
+      "id": "clock_station",
+      "name": "Relogio estacao",
+      "desc": "Mostrador ferroviario estilo suico",
+      "category": "railways",
+      "layout": "side",
+      "wave": 7,
+      "recommended": false
+    },
+    {
+      "id": "rail_ties_bar",
+      "name": "Dormentes trilho",
+      "desc": "Trilhos paralelos sobre dormentes",
+      "category": "railways",
+      "layout": "row",
+      "wave": 7,
+      "recommended": false
+    },
+    {
+      "id": "train_cars_bar",
+      "name": "Composicao vagoes",
+      "desc": "6 vagoes acoplados em sequencia",
+      "category": "railways",
+      "layout": "row",
+      "wave": 7,
+      "recommended": false
+    },
+    {
+      "id": "metro_line_bar",
+      "name": "Linha de metro",
+      "desc": "Estacoes circulares conectadas",
+      "category": "railways",
+      "layout": "row",
+      "wave": 7,
+      "recommended": false
+    },
+    {
+      "id": "catenary_wire_bar",
+      "name": "Catenaria aerea",
+      "desc": "Cabos suspensos com postes",
+      "category": "railways",
+      "layout": "row",
+      "wave": 7,
+      "recommended": false
+    },
+    {
+      "id": "timetable_strip",
+      "name": "Quadro horarios",
+      "desc": "Blocos de partida em linha",
+      "category": "railways",
+      "layout": "row",
+      "wave": 7,
+      "recommended": false
+    },
+    {
+      "id": "coupler_links_bar",
+      "name": "Engates ferreos",
+      "desc": "Aneis de acoplamento em serie",
+      "category": "railways",
+      "layout": "row",
+      "wave": 7,
+      "recommended": false
+    },
+    {
+      "id": "gradient_post_bar",
+      "name": "Rampa ferrea",
+      "desc": "Trilha inclinada com estacas",
+      "category": "railways",
+      "layout": "row",
+      "wave": 7,
+      "recommended": false
+    },
+    {
+      "id": "platform_edge_bar",
+      "name": "Borda plataforma",
+      "desc": "Faixa tatil com blocos de seguranca",
+      "category": "railways",
+      "layout": "row",
+      "wave": 7,
+      "recommended": false
+    },
+    {
+      "id": "aperture_iris",
+      "name": "Diafragma lente",
+      "desc": "6 laminas de abertura fotografica",
+      "category": "optics",
+      "layout": "side",
+      "wave": 8,
+      "recommended": true
+    },
+    {
+      "id": "fresnel_rings",
+      "name": "Lente Fresnel",
+      "desc": "Aneis concentricos escalonados",
+      "category": "optics",
+      "layout": "side",
+      "wave": 8,
+      "recommended": false
+    },
+    {
+      "id": "camera_viewfinder",
+      "name": "Visor reflex",
+      "desc": "Moldura com regra dos tercos",
+      "category": "optics",
+      "layout": "side",
+      "wave": 8,
+      "recommended": false
+    },
+    {
+      "id": "concave_lens",
+      "name": "Lente biconcava",
+      "desc": "Perfil optico com preenchimento",
+      "category": "optics",
+      "layout": "side",
+      "wave": 8,
+      "recommended": false
+    },
+    {
+      "id": "convex_lens",
+      "name": "Lente biconvexa",
+      "desc": "Lente convergente preenchida",
+      "category": "optics",
+      "layout": "side",
+      "wave": 8,
+      "recommended": false
+    },
+    {
+      "id": "polarizer_dial",
+      "name": "Polarizador",
+      "desc": "Circulo com linhas paralelas rotativas",
+      "category": "optics",
+      "layout": "side",
+      "wave": 8,
+      "recommended": false
+    },
+    {
+      "id": "kaleidoscope_6",
+      "name": "Caleidoscopio",
+      "desc": "6 fatias simetricas facetadas",
+      "category": "optics",
+      "layout": "side",
+      "wave": 8,
+      "recommended": false
+    },
+    {
+      "id": "exposure_dial",
+      "name": "Dial exposicao",
+      "desc": "Roda serrilhada com escala EV",
+      "category": "optics",
+      "layout": "side",
+      "wave": 8,
+      "recommended": false
+    },
+    {
+      "id": "focus_peaking",
+      "name": "Anel de foco",
+      "desc": "Circulo partido com telemetro",
+      "category": "optics",
+      "layout": "side",
+      "wave": 8,
+      "recommended": false
+    },
+    {
+      "id": "light_meter_lux",
+      "name": "Fotometro",
+      "desc": "Cupula difusora sobre arco",
+      "category": "optics",
+      "layout": "side",
+      "wave": 8,
+      "recommended": false
+    },
+    {
+      "id": "bokeh_cluster",
+      "name": "Circulos bokeh",
+      "desc": "5 discos translucidos sobrepostos",
+      "category": "optics",
+      "layout": "side",
+      "wave": 8,
+      "recommended": false
+    },
+    {
+      "id": "mirror_corner",
+      "name": "Espelho prismatico",
+      "desc": "Raio refletido em 90 graus",
+      "category": "optics",
+      "layout": "side",
+      "wave": 8,
+      "recommended": false
+    },
+    {
+      "id": "ev_scale_bar",
+      "name": "Escala EV -3/+3",
+      "desc": "Regua fotografica com tercos",
+      "category": "optics",
+      "layout": "row",
+      "wave": 8,
+      "recommended": false
+    },
+    {
+      "id": "focal_length_bar",
+      "name": "Zoom 24-200mm",
+      "desc": "Regua de distancia focal",
+      "category": "optics",
+      "layout": "row",
+      "wave": 8,
+      "recommended": false
+    },
+    {
+      "id": "film_strip_35mm",
+      "name": "Filme 35mm",
+      "desc": "Quadros com perfuracoes laterais",
+      "category": "optics",
+      "layout": "row",
+      "wave": 8,
+      "recommended": false
+    },
+    {
+      "id": "laser_beam_bar",
+      "name": "Feixe laser",
+      "desc": "Raio fino com nos de interferencia",
+      "category": "optics",
+      "layout": "row",
+      "wave": 8,
+      "recommended": false
+    },
+    {
+      "id": "spectrum_bands_bar",
+      "name": "Faixas espectro",
+      "desc": "8 bandas opticas lado a lado",
+      "category": "optics",
+      "layout": "row",
+      "wave": 8,
+      "recommended": false
+    },
+    {
+      "id": "shutter_curtain",
+      "name": "Cortina obturador",
+      "desc": "Fenda deslizante de exposicao",
+      "category": "optics",
+      "layout": "row",
+      "wave": 8,
+      "recommended": false
+    },
+    {
+      "id": "histogram_rgb_bar",
+      "name": "Histograma foto",
+      "desc": "Curva de tons preenchida",
+      "category": "optics",
+      "layout": "row",
+      "wave": 8,
+      "recommended": false
+    },
+    {
+      "id": "refraction_ray_bar",
+      "name": "Raio de Snell",
+      "desc": "Feixe dobrado na interface vidro",
+      "category": "optics",
+      "layout": "row",
+      "wave": 8,
+      "recommended": false
+    },
+    {
+      "id": "qfp_ic_pins",
+      "name": "Chip QFP",
+      "desc": "Encapsulamento quadrado com pinos",
+      "category": "pcb_circuits",
+      "layout": "side",
+      "wave": 8,
+      "recommended": true
+    },
+    {
+      "id": "pcb_via_ring",
+      "name": "Via de cobre",
+      "desc": "Anel pad metalizado com trilhas",
+      "category": "pcb_circuits",
+      "layout": "side",
+      "wave": 8,
+      "recommended": false
+    },
+    {
+      "id": "transistor_sym",
+      "name": "Transistor BJT",
+      "desc": "Circulo esquematico com 3 terminais",
+      "category": "pcb_circuits",
+      "layout": "side",
+      "wave": 8,
+      "recommended": false
+    },
+    {
+      "id": "inductor_toroid",
+      "name": "Toroidal",
+      "desc": "Nucleo em anel com espiras",
+      "category": "pcb_circuits",
+      "layout": "side",
+      "wave": 8,
+      "recommended": false
+    },
+    {
+      "id": "dip_switch_4",
+      "name": "Chave DIP 4x",
+      "desc": "4 micro-chaves verticais",
+      "category": "pcb_circuits",
+      "layout": "side",
+      "wave": 8,
+      "recommended": false
+    },
+    {
+      "id": "crystal_osc_can",
+      "name": "Cristal quartzo",
+      "desc": "Capsula metalica oval com 2 pinos",
+      "category": "pcb_circuits",
+      "layout": "side",
+      "wave": 8,
+      "recommended": false
+    },
+    {
+      "id": "logic_gate_and",
+      "name": "Porta AND",
+      "desc": "Simbolo logico preenchido",
+      "category": "pcb_circuits",
+      "layout": "side",
+      "wave": 8,
+      "recommended": false
+    },
+    {
+      "id": "opamp_triangle",
+      "name": "Amp-Op",
+      "desc": "Triangulo esquematico com +/-",
+      "category": "pcb_circuits",
+      "layout": "side",
+      "wave": 8,
+      "recommended": false
+    },
+    {
+      "id": "bga_ball_grid",
+      "name": "Matriz BGA 4x4",
+      "desc": "Grade 4x4 de esferas de solda",
+      "category": "pcb_circuits",
+      "layout": "side",
+      "wave": 8,
+      "recommended": false
+    },
+    {
+      "id": "potentiometer_trim",
+      "name": "Trimpot PCB",
+      "desc": "Quadrado com fenda em cruz rotativa",
+      "category": "pcb_circuits",
+      "layout": "side",
+      "wave": 8,
+      "recommended": false
+    },
+    {
+      "id": "heatsink_radial",
+      "name": "Dissipador radial",
+      "desc": "Estrela de aletas de aluminio",
+      "category": "pcb_circuits",
+      "layout": "side",
+      "wave": 8,
+      "recommended": false
+    },
+    {
+      "id": "diode_led_sym",
+      "name": "Simbolo LED",
+      "desc": "Triangulo diodo com setas de luz",
+      "category": "pcb_circuits",
+      "layout": "side",
+      "wave": 8,
+      "recommended": false
+    },
+    {
+      "id": "resistor_zigzag",
+      "name": "Resistor axial",
+      "desc": "Zigue-zague eletrico horizontal",
+      "category": "pcb_circuits",
+      "layout": "row",
+      "wave": 8,
+      "recommended": false
+    },
+    {
+      "id": "pcb_trace_bus",
+      "name": "Trilhas PCB 45",
+      "desc": "Trilha com chanfros de 45 graus",
+      "category": "pcb_circuits",
+      "layout": "row",
+      "wave": 8,
+      "recommended": false
+    },
+    {
+      "id": "pin_header_bar",
+      "name": "Barra de pinos",
+      "desc": "8 pinos quadrados em linha",
+      "category": "pcb_circuits",
+      "layout": "row",
+      "wave": 8,
+      "recommended": false
+    },
+    {
+      "id": "fuse_glass_bar",
+      "name": "Fusivel vidro",
+      "desc": "Tubo com ponteiras e filamento",
+      "category": "pcb_circuits",
+      "layout": "row",
+      "wave": 8,
+      "recommended": false
+    },
+    {
+      "id": "smd_caps_row",
+      "name": "Capacitores SMD",
+      "desc": "6 componentes retangulares SMD",
+      "category": "pcb_circuits",
+      "layout": "row",
+      "wave": 8,
+      "recommended": false
+    },
+    {
+      "id": "logic_analyzer_bar",
+      "name": "Onda quadrada",
+      "desc": "Trem de pulsos TTL 0/1",
+      "category": "pcb_circuits",
+      "layout": "row",
+      "wave": 8,
+      "recommended": false
+    },
+    {
+      "id": "ribbon_cable_bar",
+      "name": "Cabo flat",
+      "desc": "Condutores paralelos com listra",
+      "category": "pcb_circuits",
+      "layout": "row",
+      "wave": 8,
+      "recommended": false
+    },
+    {
+      "id": "solder_pads_bar",
+      "name": "Ilhas de solda",
+      "desc": "Pads ovais de placa impressa",
+      "category": "pcb_circuits",
+      "layout": "row",
+      "wave": 8,
+      "recommended": false
+    },
+    {
+      "id": "espresso_pressure",
+      "name": "Pressao espresso",
+      "desc": "Manometro de cafe com faixa 9 bar",
+      "category": "culinary",
+      "layout": "side",
+      "wave": 8,
+      "recommended": true
+    },
+    {
+      "id": "oven_temp_dial",
+      "name": "Seletor forno",
+      "desc": "Botao rotativo com marca de graus",
+      "category": "culinary",
+      "layout": "side",
+      "wave": 8,
+      "recommended": false
+    },
+    {
+      "id": "kitchen_timer",
+      "name": "Timer cozinha",
+      "desc": "Mostrador mecanico de 60 minutos",
+      "category": "culinary",
+      "layout": "side",
+      "wave": 8,
+      "recommended": false
+    },
+    {
+      "id": "coffee_cup_fill",
+      "name": "Xicara cafe",
+      "desc": "Caneca com alca e nivel de liquido",
+      "category": "culinary",
+      "layout": "side",
+      "wave": 8,
+      "recommended": false
+    },
+    {
+      "id": "measuring_jug",
+      "name": "Jarra medidora",
+      "desc": "Recipiente com bico e marcas ml",
+      "category": "culinary",
+      "layout": "side",
+      "wave": 8,
+      "recommended": false
+    },
+    {
+      "id": "pizza_slices_8",
+      "name": "Fatias 8x",
+      "desc": "Circulo dividido em 8 fatias",
+      "category": "culinary",
+      "layout": "side",
+      "wave": 8,
+      "recommended": false
+    },
+    {
+      "id": "burner_flame_ring",
+      "name": "Boca de fogao",
+      "desc": "Coroa circular de 12 chamas",
+      "category": "culinary",
+      "layout": "side",
+      "wave": 8,
+      "recommended": false
+    },
+    {
+      "id": "chef_scale_dial",
+      "name": "Balanca cozinha",
+      "desc": "Mostrador retro com prato superior",
+      "category": "culinary",
+      "layout": "side",
+      "wave": 8,
+      "recommended": false
+    },
+    {
+      "id": "tea_infuser",
+      "name": "Infusor cha",
+      "desc": "Esfera perfurada submersa",
+      "category": "culinary",
+      "layout": "side",
+      "wave": 8,
+      "recommended": false
+    },
+    {
+      "id": "whisk_loops",
+      "name": "Fouet batedor",
+      "desc": "Aros elipticos cruzados",
+      "category": "culinary",
+      "layout": "side",
+      "wave": 8,
+      "recommended": false
+    },
+    {
+      "id": "wine_glass_fill",
+      "name": "Taca vinho",
+      "desc": "Calice preenchido em proporcao",
+      "category": "culinary",
+      "layout": "side",
+      "wave": 8,
+      "recommended": false
+    },
+    {
+      "id": "citrus_wheel",
+      "name": "Roda citrica",
+      "desc": "8 gomos radiais simetricos",
+      "category": "culinary",
+      "layout": "side",
+      "wave": 8,
+      "recommended": false
+    },
+    {
+      "id": "meat_probe_bar",
+      "name": "Termometro espeto",
+      "desc": "Haste fina com faixa de ponto",
+      "category": "culinary",
+      "layout": "row",
+      "wave": 8,
+      "recommended": false
+    },
+    {
+      "id": "scoville_heat_bar",
+      "name": "Escala picancia",
+      "desc": "6 chamas/blocos crescentes",
+      "category": "culinary",
+      "layout": "row",
+      "wave": 8,
+      "recommended": false
+    },
+    {
+      "id": "bread_slices_bar",
+      "name": "Fatias pao",
+      "desc": "7 fatias verticais em sequencia",
+      "category": "culinary",
+      "layout": "row",
+      "wave": 8,
+      "recommended": false
+    },
+    {
+      "id": "rolling_pin_bar",
+      "name": "Rolo de massa",
+      "desc": "Cilindro com cabos laterais",
+      "category": "culinary",
+      "layout": "row",
+      "wave": 8,
+      "recommended": false
+    },
+    {
+      "id": "knife_edge_bar",
+      "name": "Lamina chef",
+      "desc": "Perfil afiado preenchido",
+      "category": "culinary",
+      "layout": "row",
+      "wave": 8,
+      "recommended": false
+    },
+    {
+      "id": "grill_marks_bar",
+      "name": "Grelha brasa",
+      "desc": "Barras diagonais de grelha",
+      "category": "culinary",
+      "layout": "row",
+      "wave": 8,
+      "recommended": false
+    },
+    {
+      "id": "espresso_shots_bar",
+      "name": "Doses cafe",
+      "desc": "5 micro-xicaras/blocos de extracao",
+      "category": "culinary",
+      "layout": "row",
+      "wave": 8,
+      "recommended": false
+    },
+    {
+      "id": "spice_jar_row",
+      "name": "Porta temperos",
+      "desc": "6 frascos alinhados por nivel",
+      "category": "culinary",
+      "layout": "row",
+      "wave": 8,
       "recommended": false
     }
   ]

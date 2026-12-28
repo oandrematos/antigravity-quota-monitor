@@ -4,8 +4,20 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 APP_ID="antigravity-quota-monitor"
 VERSION="$(python3 -c "import sys; sys.path.insert(0, '$ROOT/src'); from ag_quota import constants; print(constants.APP_VERSION)")"
-PKG_DIR="$ROOT/build/deb/${APP_ID}_${VERSION}_all"
-OUT_DEB="$ROOT/dist/${APP_ID}_${VERSION}_all.deb"
+ARCH=all
+GPU_DEPS=""
+if [[ ${1:-} == --with-gpu ]]; then
+    ARCH=amd64
+    GPU_DEPS=", libgtk-3-0, libstdc++6, libgl1, libegl1"
+    GPU="$ROOT/flutter_app/build/linux/x64/release/bundle"
+    test -x "$GPU/ag_quota_monitor"
+    grep -Fq "version: $VERSION+" "$ROOT/flutter_app/pubspec.yaml"
+elif (( $# )); then
+    echo "Uso: $0 [--with-gpu]" >&2
+    exit 2
+fi
+PKG_DIR="$ROOT/build/deb/${APP_ID}_${VERSION}_${ARCH}"
+OUT_DEB="$ROOT/dist/${APP_ID}_${VERSION}_${ARCH}.deb"
 
 rm -rf "$ROOT/build/deb"
 mkdir -p "$ROOT/dist"
@@ -61,6 +73,20 @@ StartupNotify=false
 Keywords=antigravity;quota;cota;gemini;claude;tray;
 EOF
 
+if [[ $ARCH == amd64 ]]; then
+    cp -a "$GPU" "$PKG_DIR/opt/$APP_ID/gpu"
+    ln -s "/opt/$APP_ID/gpu/ag_quota_monitor" "$PKG_DIR/usr/bin/antigravity-quota-gpu"
+    desktop="$PKG_DIR/usr/share/applications/$APP_ID.desktop"
+    sed -i "s|^Exec=.*|Exec=/usr/bin/antigravity-quota-gpu|" "$desktop"
+    cat >> "$desktop" <<EOF
+Actions=Manager;
+
+[Desktop Action Manager]
+Name=Contas e atualizações (GTK)
+Exec=/usr/bin/$APP_ID --window
+EOF
+fi
+
 # Autostart global padrão (o usuário pode desativar pelo app via ~/.config/autostart).
 cat > "$PKG_DIR/etc/xdg/autostart/$APP_ID.desktop" <<EOF
 [Desktop Entry]
@@ -82,8 +108,8 @@ Package: $APP_ID
 Version: $VERSION
 Section: utils
 Priority: optional
-Architecture: all
-Depends: python3 (>= 3.10), python3-gi, python3-cairo, python3-cryptography, gir1.2-gtk-3.0, gir1.2-ayatanaappindicator3-0.1, libsecret-tools
+Architecture: $ARCH
+Depends: python3 (>= 3.10), python3-gi, python3-cairo, python3-cryptography, gir1.2-gtk-3.0, gir1.2-ayatanaappindicator3-0.1, libsecret-tools$GPU_DEPS
 Maintainer: Skuld (Frota Nexus) <noreply@local>
 Description: Monitor de cotas Antigravity na bandeja do sistema (Linux)
  Exibe cotas somente leitura de 20+ contas Google do Antigravity

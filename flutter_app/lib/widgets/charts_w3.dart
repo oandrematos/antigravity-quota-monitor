@@ -4,11 +4,10 @@ import '../theme/ag_themes.dart';
 import 'charts_common.dart';
 
 /// Onda 3 (49 estilos): editorial (12), architecture (12), audio (12), space (13).
-bool paintWave3Row(Canvas c, Size sz, String style, double? pct, AgPalette p) {
+bool paintWave3Row(Canvas c, Size sz, String style, double? pct, double f, AgPalette p) {
   final w = sz.width;
   final h = sz.height;
   final cy = h / 2;
-  final f = clampFrac(pct);
   final col = p.quotaColor(pct);
   final tp = Paint()..color = p.track;
   final cp = Paint()..color = col;
@@ -148,8 +147,9 @@ bool paintWave3Row(Canvas c, Size sz, String style, double? pct, AgPalette p) {
       for (var i = 0; i < ys.length - 1; i++) {
         c.drawLine(pts[i], pts[i + 1], strokeP(((pct != null && i + 1 < lit) ? col : p.fgMuted).withValues(alpha: 0.65), 1));
       }
+      final inactive = Paint()..color = p.fgMuted.withValues(alpha: 0.4);
       for (var i = 0; i < ys.length; i++) {
-        c.drawCircle(pts[i], rs[i], (pct != null && i < lit) ? cp : Paint()..color = p.fgMuted.withValues(alpha: 0.4));
+        c.drawCircle(pts[i], rs[i], (pct != null && i < lit) ? cp : inactive);
       }
       return true;
     case 'comet_tail':
@@ -184,13 +184,12 @@ bool paintWave3Row(Canvas c, Size sz, String style, double? pct, AgPalette p) {
   return false;
 }
 
-bool paintWave3Side(Canvas c, Size sz, String style, double? pct, AgPalette p, bool compact) {
+bool paintWave3Side(Canvas c, Size sz, String style, double? pct, double f, AgPalette p, bool compact) {
   final w = sz.width;
   final h = sz.height;
   final cx = w / 2;
   final cy = h / 2;
   final r = math.min(w, h) * 0.42;
-  final f = clampFrac(pct);
   final col = p.quotaColor(pct);
   final tp = Paint()..color = p.track;
   final cp = Paint()..color = col;

@@ -7,7 +7,7 @@ from pathlib import Path
 
 APP_ID = "antigravity-quota-monitor"
 APP_NAME = "Antigravity Quota Monitor"
-APP_VERSION = "2.1.0"
+APP_VERSION = "2.5.1"
 SCHEMA_VERSION = 1
 GITHUB_REPO = "oandrematos/antigravity-quota-monitor"
 
@@ -19,12 +19,18 @@ def _load_gauges_catalog() -> tuple:
     if not cat_path.is_file():
         cat_path = Path(__file__).resolve().parent.parent.parent / "assets" / "gauges_catalog.json"
     data = json.loads(cat_path.read_text(encoding="utf-8"))
-    categories = tuple((c["id"], c["name"]) for c in data["categories"])
-    styles = tuple((s["id"], s["name"], s["desc"]) for s in data["styles"])
-    style_cat = {s["id"]: s["category"] for s in data["styles"]}
-    style_layout = {s["id"]: s["layout"] for s in data["styles"]}
-    stacked = frozenset(s["id"] for s in data["styles"] if s["layout"] == "row")
-    recommended = tuple(s["id"] for s in data["styles"] if s.get("recommended"))
+    # O renderer legado GTK3/Cairo cobre ondas 0..3 (200 estilos).
+    # Ondas 4..8 (+300 estilos) rodam no app Flutter GPU (Linux/Android/Windows).
+    raw_styles = [s for s in data["styles"] if int(s.get("wave", 0)) <= 3]
+    used_cats = {s["category"] for s in raw_styles}
+    categories = tuple(
+        (c["id"], c["name"]) for c in data["categories"] if c["id"] == "all" or c["id"] in used_cats
+    )
+    styles = tuple((s["id"], s["name"], s["desc"]) for s in raw_styles)
+    style_cat = {s["id"]: s["category"] for s in raw_styles}
+    style_layout = {s["id"]: s["layout"] for s in raw_styles}
+    stacked = frozenset(s["id"] for s in raw_styles if s["layout"] == "row")
+    recommended = tuple(s["id"] for s in raw_styles if s.get("recommended"))
     return categories, styles, style_cat, style_layout, stacked, recommended
 
 

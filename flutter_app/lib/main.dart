@@ -1,17 +1,30 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'models/quota_models.dart';
 import 'screens/home_screen.dart';
 import 'services/ota_service.dart';
 import 'services/sync_service.dart';
 import 'theme/ag_themes.dart';
 
-void main() {
-  runApp(const AgQuotaApp());
+import 'widgets/motion_binding.dart';
+
+export 'widgets/motion_binding.dart';
+
+Future<void> main([List<String> args = const []]) async {
+  final binding = QuotaWidgetsBinding();
+  final fullMotion = defaultTargetPlatform == TargetPlatform.linux &&
+      args.contains('--full-motion');
+  if (fullMotion) binding.motionMode = 'full';
+  await LiquidGlassWidgets.initialize();
+  runApp(AgQuotaApp(fullMotion: fullMotion));
 }
 
 class AgQuotaApp extends StatefulWidget {
-  const AgQuotaApp({super.key});
+  const AgQuotaApp({super.key, this.fullMotion = false});
+
+  final bool fullMotion;
 
   @override
   State<AgQuotaApp> createState() => _AgQuotaAppState();
@@ -20,6 +33,16 @@ class AgQuotaApp extends StatefulWidget {
 class _AgQuotaAppState extends State<AgQuotaApp> with WidgetsBindingObserver {
   final SyncService _sync = SyncService();
   SyncConfig _cfg = const SyncConfig();
+  late bool _fullMotion = widget.fullMotion;
+
+  String get _motionMode => _fullMotion ? 'full' : _cfg.motionMode;
+
+  void _applyConfig(SyncConfig next) {
+    _cfg = next;
+    final binding = WidgetsBinding.instance;
+    if (binding is QuotaMotionBinding) binding.motionMode = _motionMode;
+  }
+
   QuotaSnapshot? _snapshot;
   AppReleaseMeta? _availableUpdate;
   bool _loading = false;
@@ -60,7 +83,7 @@ class _AgQuotaAppState extends State<AgQuotaApp> with WidgetsBindingObserver {
     final cached = await _sync.loadCachedSnapshot();
     if (!mounted) return;
     setState(() {
-      _cfg = cfg;
+      _applyConfig(cfg);
       _snapshot = cached;
     });
     _resetTimer();
@@ -126,7 +149,10 @@ class _AgQuotaAppState extends State<AgQuotaApp> with WidgetsBindingObserver {
   Future<void> _saveConfig(SyncConfig next) async {
     await _sync.saveConfig(next);
     if (!mounted) return;
-    setState(() => _cfg = next);
+    setState(() {
+      if (next.motionMode != _cfg.motionMode) _fullMotion = false;
+      _applyConfig(next);
+    });
     _resetTimer();
     if (next.url.isNotEmpty) {
       await _refresh(force: true);
@@ -139,46 +165,111 @@ class _AgQuotaAppState extends State<AgQuotaApp> with WidgetsBindingObserver {
     return ThemeMode.system;
   }
 
+  GlassThemeData _glassTheme(bool reducedMotion) {
+    final interaction = reducedMotion
+        ? const GlassInteractionSettings(stretch: 0, interactionScale: 1)
+        : const GlassInteractionSettings(
+            stretch: 0.2,
+            interactionScale: 1.06,
+            anchorStretch: true,
+          );
+    if (_cfg.reduceTransparency || _cfg.glassMode == 't0' || _cfg.glassMode == 't1') {
+      return GlassThemeData.minimal(interaction: interaction);
+    }
+    return GlassThemeData.ios27(interaction: interaction);
+  }
+
+  double? _transitionCornerRadius() {
+    switch (defaultTargetPlatform) {
+      case TargetPlatform.android:
+      case TargetPlatform.iOS:
+        return null; // Adaptive native display corners on phones/tablets.
+      default:
+        return 28.0;
+    }
+  }
+
+  PageTransitionsTheme _pageTransitionsTheme() {
+    final builder = GlassPageTransitionsBuilder(
+      transitionCornerRadius: _transitionCornerRadius(),
+    );
+    return PageTransitionsTheme(
+      builders: {
+        for (final platform in TargetPlatform.values) platform: builder,
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final lightPal = resolveAgPalette(_cfg.themeId, Brightness.light);
     final darkPal = resolveAgPalette(_cfg.themeId, Brightness.dark);
+    final transitions = _pageTransitionsTheme();
+    final platform = MediaQuery.of(context);
+    final reducedMotion = motionReduced(
+      _motionMode, platform.disableAnimations || platform.reduceMotion,
+    );
 
-    return MaterialApp(
-      title: 'Antigravity Cotas',
-      debugShowCheckedModeBanner: false,
-      themeMode: _themeMode(),
-      theme: ThemeData(
-        brightness: Brightness.light,
-        colorSchemeSeed: lightPal.accent,
-        scaffoldBackgroundColor: lightPal.bgRoot,
-        useMaterial3: true,
-      ),
-      darkTheme: ThemeData(
-        brightness: Brightness.dark,
-        colorSchemeSeed: darkPal.accent,
-        scaffoldBackgroundColor: darkPal.bgRoot,
-        useMaterial3: true,
-      ),
-      home: Builder(
-        builder: (ctx) {
-          final b = Theme.of(ctx).brightness;
-          final pal = resolveAgPalette(_cfg.themeId, b);
-          return HomeScreen(
-            config: _cfg,
-            snapshot: _snapshot,
-            availableUpdate: _availableUpdate,
-            loading: _loading,
-            error: _error,
-            palette: pal,
-            onRefresh: () => _refresh(force: true),
-            onSaveConfig: _saveConfig,
-            onUpdateAvailable: (meta) {
-              if (mounted) setState(() => _availableUpdate = meta);
+    final app = LiquidGlassWidgets.wrap(
+      theme: _glassTheme(reducedMotion),
+      respectSystemAccessibility: true,
+      brightnessResolver: Theme.maybeBrightnessOf,
+      child: MaterialApp(
+        title: 'Antigravity Cotas',
+        debugShowCheckedModeBanner: false,
+        themeMode: _themeMode(),
+        theme: ThemeData(
+          brightness: Brightness.light,
+          colorSchemeSeed: lightPal.accent,
+          scaffoldBackgroundColor: lightPal.bgRoot,
+          pageTransitionsTheme: transitions,
+          useMaterial3: true,
+        ),
+        darkTheme: ThemeData(
+          brightness: Brightness.dark,
+          colorSchemeSeed: darkPal.accent,
+          scaffoldBackgroundColor: darkPal.bgRoot,
+          pageTransitionsTheme: transitions,
+          useMaterial3: true,
+        ),
+        builder: (ctx, child) => Material(
+          type: MaterialType.transparency,
+          child: child ?? const SizedBox.shrink(),
+        ),
+        home: GlassNavigationStack(
+          effectTransition: reducedMotion || _cfg.reduceTransparency
+              ? GlassEffectTransition.identity
+              : GlassEffectTransition.materialize,
+          transitionCornerRadius: _transitionCornerRadius(),
+          root: Builder(
+            builder: (ctx) {
+              final b = Theme.of(ctx).brightness;
+              final pal = resolveAgPalette(_cfg.themeId, b);
+              return HomeScreen(
+                config: _cfg,
+                snapshot: _snapshot,
+                availableUpdate: _availableUpdate,
+                loading: _loading,
+                error: _error,
+                palette: pal,
+                onRefresh: () => _refresh(force: true),
+                onSaveConfig: _saveConfig,
+                onUpdateAvailable: (meta) {
+                  if (mounted) setState(() => _availableUpdate = meta);
+                },
+              );
             },
-          );
-        },
+          ),
+        ),
       ),
+    );
+
+    return MediaQuery(
+      data: platform.copyWith(
+        disableAnimations: reducedMotion,
+        reduceMotion: reducedMotion,
+      ),
+      child: GlassAccessibilityScope(reduceMotion: reducedMotion, child: app),
     );
   }
 }

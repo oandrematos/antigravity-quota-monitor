@@ -296,6 +296,23 @@ String formatResetShort(DateTime? dt) {
   return '${diff.inDays}d${h.toString().padLeft(2, '0')}h';
 }
 
+String formatResetFull(DateTime? dt) {
+  if (dt == null) return 'Sem reset';
+  final nowLocal = DateTime.now();
+  final local = dt.toLocal();
+  final hh = local.hour.toString().padLeft(2, '0');
+  final mm = local.minute.toString().padLeft(2, '0');
+  final sameDay = local.year == nowLocal.year &&
+      local.month == nowLocal.month &&
+      local.day == nowLocal.day;
+  final dd = local.day.toString().padLeft(2, '0');
+  final mo = local.month.toString().padLeft(2, '0');
+  final clock = sameDay ? '$hh:$mm' : '$dd/$mo $hh:$mm';
+  final diff = dt.difference(nowLocal.toUtc());
+  if (diff.isNegative || diff.inSeconds <= 0) return 'agora ($clock)';
+  return 'em ${formatResetShort(dt)} ($clock)';
+}
+
 List<AccountQuota> sortAccounts(List<AccountQuota> input, String sortBy) {
   final list = List<AccountQuota>.from(input);
   final farFuture = DateTime.utc(2999);
@@ -347,3 +364,59 @@ String chartStyleName(String style) {
 String chartStyleCategory(String style) => kChartStyleCategory[style] ?? 'rings';
 
 String chartStyleLayout(String style) => kChartStyleLayout[style] ?? 'side';
+
+/// Gera uma permutacao deterministica de TODOS os estilos (sem repeticao)
+/// usando uma semente por janela de 30 minutos + seed manual opcional.
+Map<String, String> assignUniqueRandomStyles(
+  List<AccountQuota> accounts, {
+  required int seed,
+}) {
+  final pool = kChartStyles.map((e) => e.$1).toList();
+  if (pool.isEmpty) return const {};
+
+  // Fisher-Yates com LCG deterministico (estavel entre rebuilds da mesma janela de 30 min).
+  var state = (seed & 0x7fffffff) ^ 0x5bd1e995;
+  int nextInt(int max) {
+    state = (state * 1103515245 + 12345) & 0x7fffffff;
+    return state % max;
+  }
+
+  for (var i = pool.length - 1; i > 0; i--) {
+    final j = nextInt(i + 1);
+    final tmp = pool[i];
+    pool[i] = pool[j];
+    pool[j] = tmp;
+  }
+
+  final sortedEmails = accounts.map((a) => a.email).toList()..sort();
+  final byEmail = {for (final a in accounts) a.email: a};
+  final map = <String, String>{};
+  var cursor = 0;
+  for (final email in sortedEmails) {
+    final acc = byEmail[email]!;
+    if (acc.isCodex) {
+      map['$email:codex'] = pool[cursor % pool.length];
+      cursor++;
+    } else {
+      map['$email:gemini'] = pool[cursor % pool.length];
+      cursor++;
+      map['$email:claude_gpt'] = pool[cursor % pool.length];
+      cursor++;
+    }
+  }
+  return map;
+}
+
+/// Indice da janela atual de 30 minutos (para rotacao automatica).
+int currentRandom30MinBucket([DateTime? now]) {
+  final ms = (now ?? DateTime.now()).millisecondsSinceEpoch;
+  return ms ~/ (30 * 60 * 1000);
+}
+
+/// Minutos restantes ate a proxima troca automatica de 30 min.
+int minutesUntilNextRandomRotation([DateTime? now]) {
+  final ms = (now ?? DateTime.now()).millisecondsSinceEpoch;
+  const periodMs = 30 * 60 * 1000;
+  final remMs = periodMs - (ms % periodMs);
+  return (remMs / 60000).ceil().clamp(1, 30);
+}

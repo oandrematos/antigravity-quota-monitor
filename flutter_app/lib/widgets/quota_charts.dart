@@ -1,10 +1,16 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
-import '../models/quota_models.dart';
+import '../models/gauges_catalog.dart';
 import '../theme/ag_themes.dart';
+import '../theme/motion_tokens.dart';
 import 'charts_w1.dart';
 import 'charts_w2.dart';
 import 'charts_w3.dart';
+import 'charts_w4.dart';
+import 'charts_w5.dart';
+import 'charts_w6.dart';
+import 'charts_w7.dart';
+import 'charts_w8.dart';
 
 class MetricSpec {
   final String label;
@@ -35,6 +41,8 @@ class QuotaGroupCharts extends StatelessWidget {
   final List<MetricSpec> metrics;
   final AgPalette palette;
   final bool compact;
+  final bool animateOnEntry;
+  final bool animateReadings;
 
   const QuotaGroupCharts({
     super.key,
@@ -42,76 +50,57 @@ class QuotaGroupCharts extends StatelessWidget {
     required this.metrics,
     required this.palette,
     this.compact = false,
+    this.animateOnEntry = false,
+    this.animateReadings = true,
   });
+
+  Widget _chart(MetricSpec metric, double fraction) {
+    return switch (style) {
+      'horizontal' => _HorizontalBar(metric: metric, fraction: fraction, palette: palette),
+      'segmented' => _SegmentedBar(metric: metric, fraction: fraction, palette: palette, segments: 10),
+      'table' => _TableCellBar(metric: metric, fraction: fraction, palette: palette),
+      'vertical' => _VerticalBar(metric: metric, fraction: fraction, palette: palette, compact: compact),
+      'gauge' => _SemiGauge(metric: metric, fraction: fraction, palette: palette, compact: compact),
+      'circular' => _CircularRing(metric: metric, fraction: fraction, palette: palette, compact: compact),
+      _ when kStackChartStyles.contains(style) =>
+        _CustomRowBar(style: style, metric: metric, fraction: fraction, palette: palette, compact: compact),
+      _ => _CustomSideGauge(style: style, metric: metric, fraction: fraction, palette: palette, compact: compact),
+    };
+  }
+
+  Widget _reading(MetricSpec metric, bool reduced) {
+    final target = _clampFrac(metric.pct);
+    if (reduced || metric.pct == null) return _chart(metric, target);
+    return TweenAnimationBuilder<double>(
+      key: ValueKey((style, metric.label)),
+      tween: Tween(begin: animateOnEntry ? 0.0 : target, end: target),
+      duration: LiquidGlassPhysics.reading,
+      curve: LiquidGlassPhysics.fillCurve,
+      builder: (_, fraction, __) => _chart(metric, fraction),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
-    if (style == 'horizontal') {
+    final reduced = !animateReadings || MediaQuery.disableAnimationsOf(context);
+    final stacked = kStackChartStyles.contains(style);
+    final padding = stacked
+        ? const EdgeInsets.only(bottom: 4)
+        : style == 'table'
+            ? const EdgeInsets.symmetric(horizontal: 3)
+            : const EdgeInsets.only(right: 8);
+    final children = [
+      for (final metric in metrics)
+        Padding(padding: padding, child: _reading(metric, reduced)),
+    ];
+    if (stacked) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
-        children: metrics
-            .map((m) => Padding(
-                  padding: const EdgeInsets.only(bottom: 4),
-                  child: _HorizontalBar(metric: m, palette: palette),
-                ))
-            .toList(),
+        children: children,
       );
     }
-    if (style == 'segmented') {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: metrics
-            .map((m) => Padding(
-                  padding: const EdgeInsets.only(bottom: 4),
-                  child: _SegmentedBar(metric: m, palette: palette, segments: 10),
-                ))
-            .toList(),
-      );
-    }
-    if (isStackedChartStyle(style)) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: metrics
-            .map((m) => Padding(
-                  padding: const EdgeInsets.only(bottom: 4),
-                  child: _CustomRowBar(style: style, metric: m, palette: palette, compact: compact),
-                ))
-            .toList(),
-      );
-    }
-    if (style == 'table') {
-      return Row(
-        mainAxisSize: MainAxisSize.min,
-        children: metrics
-            .map((m) => Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 3),
-                  child: _TableCellBar(metric: m, palette: palette),
-                ))
-            .toList(),
-      );
-    }
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: metrics.map((m) {
-        Widget w;
-        if (style == 'vertical') {
-          w = _VerticalBar(metric: m, palette: palette, compact: compact);
-        } else if (style == 'gauge') {
-          w = _SemiGauge(metric: m, palette: palette, compact: compact);
-        } else if (style == 'circular') {
-          w = _CircularRing(metric: m, palette: palette, compact: compact);
-        } else {
-          w = _CustomSideGauge(style: style, metric: m, palette: palette, compact: compact);
-        }
-        return Padding(
-          padding: const EdgeInsets.only(right: 8),
-          child: w,
-        );
-      }).toList(),
-    );
+    return Row(mainAxisSize: MainAxisSize.min, children: children);
   }
 }
 
@@ -121,10 +110,11 @@ class QuotaGroupCharts extends StatelessWidget {
 
 class _CircularRing extends StatelessWidget {
   final MetricSpec metric;
+  final double fraction;
   final AgPalette palette;
   final bool compact;
 
-  const _CircularRing({required this.metric, required this.palette, required this.compact});
+  const _CircularRing({required this.metric, required this.fraction, required this.palette, required this.compact});
 
   @override
   Widget build(BuildContext context) {
@@ -137,7 +127,7 @@ class _CircularRing extends StatelessWidget {
           height: size,
           child: CustomPaint(
             painter: _RingPainter(
-              pct: metric.pct,
+              fraction: fraction,
               color: palette.quotaColor(metric.pct),
               track: palette.track,
               strokeWidth: compact ? 3.5 : 4.5,
@@ -165,12 +155,12 @@ class _CircularRing extends StatelessWidget {
 }
 
 class _RingPainter extends CustomPainter {
-  final double? pct;
+  final double fraction;
   final Color color;
   final Color track;
   final double strokeWidth;
 
-  _RingPainter({required this.pct, required this.color, required this.track, required this.strokeWidth});
+  _RingPainter({required this.fraction, required this.color, required this.track, required this.strokeWidth});
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -184,11 +174,11 @@ class _RingPainter extends CustomPainter {
         ..style = PaintingStyle.stroke
         ..strokeWidth = strokeWidth,
     );
-    if (pct != null && pct! > 0) {
+    if (fraction > 0) {
       canvas.drawArc(
         Rect.fromCircle(center: center, radius: radius),
         -math.pi / 2,
-        2 * math.pi * _clampFrac(pct),
+        2 * math.pi * fraction,
         false,
         Paint()
           ..color = color
@@ -201,15 +191,16 @@ class _RingPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _RingPainter old) =>
-      old.pct != pct || old.color != color || old.track != track;
+      old.fraction != fraction || old.color != color || old.track != track;
 }
 
 class _SemiGauge extends StatelessWidget {
   final MetricSpec metric;
+  final double fraction;
   final AgPalette palette;
   final bool compact;
 
-  const _SemiGauge({required this.metric, required this.palette, required this.compact});
+  const _SemiGauge({required this.metric, required this.fraction, required this.palette, required this.compact});
 
   @override
   Widget build(BuildContext context) {
@@ -223,7 +214,7 @@ class _SemiGauge extends StatelessWidget {
           height: h,
           child: CustomPaint(
             painter: _GaugePainter(
-              pct: metric.pct,
+              fraction: fraction,
               color: palette.quotaColor(metric.pct),
               track: palette.track,
               strokeWidth: compact ? 3.5 : 4.5,
@@ -249,12 +240,12 @@ class _SemiGauge extends StatelessWidget {
 }
 
 class _GaugePainter extends CustomPainter {
-  final double? pct;
+  final double fraction;
   final Color color;
   final Color track;
   final double strokeWidth;
 
-  _GaugePainter({required this.pct, required this.color, required this.track, required this.strokeWidth});
+  _GaugePainter({required this.fraction, required this.color, required this.track, required this.strokeWidth});
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -272,11 +263,11 @@ class _GaugePainter extends CustomPainter {
         ..strokeWidth = strokeWidth
         ..strokeCap = StrokeCap.round,
     );
-    if (pct != null && pct! > 0) {
+    if (fraction > 0) {
       canvas.drawArc(
         rect,
         math.pi,
-        math.pi * _clampFrac(pct),
+        math.pi * fraction,
         false,
         Paint()
           ..color = color
@@ -289,14 +280,15 @@ class _GaugePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _GaugePainter old) =>
-      old.pct != pct || old.color != color || old.track != track;
+      old.fraction != fraction || old.color != color || old.track != track;
 }
 
 class _HorizontalBar extends StatelessWidget {
   final MetricSpec metric;
+  final double fraction;
   final AgPalette palette;
 
-  const _HorizontalBar({required this.metric, required this.palette});
+  const _HorizontalBar({required this.metric, required this.fraction, required this.palette});
 
   @override
   Widget build(BuildContext context) {
@@ -306,11 +298,15 @@ class _HorizontalBar extends StatelessWidget {
         Expanded(
           child: ClipRRect(
             borderRadius: BorderRadius.circular(4),
-            child: LinearProgressIndicator(
-              value: _clampFrac(metric.pct),
-              minHeight: 7,
-              backgroundColor: palette.track,
-              valueColor: AlwaysStoppedAnimation(palette.quotaColor(metric.pct)),
+            child: ExcludeSemantics(
+              excluding: metric.pct == null,
+              child: LinearProgressIndicator(
+                value: fraction,
+                semanticsValue: metric.pct == null ? null : fmtPct(metric.pct),
+                minHeight: 7,
+                backgroundColor: palette.track,
+                valueColor: AlwaysStoppedAnimation(palette.quotaColor(metric.pct)),
+              ),
             ),
           ),
         ),
@@ -335,14 +331,15 @@ class _HorizontalBar extends StatelessWidget {
 
 class _SegmentedBar extends StatelessWidget {
   final MetricSpec metric;
+  final double fraction;
   final AgPalette palette;
   final int segments;
 
-  const _SegmentedBar({required this.metric, required this.palette, this.segments = 10});
+  const _SegmentedBar({required this.metric, required this.fraction, required this.palette, this.segments = 10});
 
   @override
   Widget build(BuildContext context) {
-    final lit = metric.pct == null ? 0 : (_clampFrac(metric.pct) * segments).round();
+    final lit = metric.pct == null ? 0 : (fraction * segments).round();
     final activeColor = palette.quotaColor(metric.pct);
     return Row(
       children: [
@@ -384,10 +381,11 @@ class _SegmentedBar extends StatelessWidget {
 
 class _VerticalBar extends StatelessWidget {
   final MetricSpec metric;
+  final double fraction;
   final AgPalette palette;
   final bool compact;
 
-  const _VerticalBar({required this.metric, required this.palette, required this.compact});
+  const _VerticalBar({required this.metric, required this.fraction, required this.palette, required this.compact});
 
   @override
   Widget build(BuildContext context) {
@@ -415,7 +413,7 @@ class _VerticalBar extends StatelessWidget {
             ),
             alignment: Alignment.bottomCenter,
             child: FractionallySizedBox(
-              heightFactor: _clampFrac(metric.pct),
+              heightFactor: fraction,
               child: Container(
                 decoration: BoxDecoration(
                   color: palette.quotaColor(metric.pct),
@@ -434,9 +432,10 @@ class _VerticalBar extends StatelessWidget {
 
 class _TableCellBar extends StatelessWidget {
   final MetricSpec metric;
+  final double fraction;
   final AgPalette palette;
 
-  const _TableCellBar({required this.metric, required this.palette});
+  const _TableCellBar({required this.metric, required this.fraction, required this.palette});
 
   @override
   Widget build(BuildContext context) {
@@ -456,11 +455,15 @@ class _TableCellBar extends StatelessWidget {
           const SizedBox(height: 2),
           ClipRRect(
             borderRadius: BorderRadius.circular(2),
-            child: LinearProgressIndicator(
-              value: _clampFrac(metric.pct),
-              minHeight: 4,
-              backgroundColor: palette.track,
-              valueColor: AlwaysStoppedAnimation(palette.quotaColor(metric.pct)),
+            child: ExcludeSemantics(
+              excluding: metric.pct == null,
+              child: LinearProgressIndicator(
+                value: fraction,
+                semanticsValue: metric.pct == null ? null : fmtPct(metric.pct),
+                minHeight: 4,
+                backgroundColor: palette.track,
+                valueColor: AlwaysStoppedAnimation(palette.quotaColor(metric.pct)),
+              ),
             ),
           ),
         ],
@@ -580,12 +583,14 @@ Path _partialPolyline(List<Offset> pts, double frac) {
 class _CustomRowBar extends StatelessWidget {
   final String style;
   final MetricSpec metric;
+  final double fraction;
   final AgPalette palette;
   final bool compact;
 
   const _CustomRowBar({
     required this.style,
     required this.metric,
+    required this.fraction,
     required this.palette,
     required this.compact,
   });
@@ -602,7 +607,7 @@ class _CustomRowBar extends StatelessWidget {
           child: SizedBox(
             height: compact ? 15 : 17,
             child: CustomPaint(
-              painter: _RowBarPainter(style: style, pct: metric.pct, palette: palette),
+              painter: _RowBarPainter(style: style, pct: metric.pct, frac: fraction, palette: palette),
             ),
           ),
         ),
@@ -628,16 +633,16 @@ class _CustomRowBar extends StatelessWidget {
 class _RowBarPainter extends CustomPainter {
   final String style;
   final double? pct;
+  final double frac;
   final AgPalette palette;
 
-  _RowBarPainter({required this.style, required this.pct, required this.palette});
+  _RowBarPainter({required this.style, required this.pct, required this.frac, required this.palette});
 
   @override
   void paint(Canvas canvas, Size size) {
     final w = size.width;
     final h = size.height;
     final cy = h / 2;
-    final frac = _clampFrac(pct);
     final col = palette.quotaColor(pct);
     final trackPaint = Paint()..color = palette.track;
     final colPaint = Paint()..color = col;
@@ -901,9 +906,14 @@ class _RowBarPainter extends CustomPainter {
         }
         break;
       default:
-        if (!paintWave1Row(canvas, size, style, pct, palette) &&
-            !paintWave2Row(canvas, size, style, pct, palette)) {
-          paintWave3Row(canvas, size, style, pct, palette);
+        if (!paintWave1Row(canvas, size, style, pct, frac, palette) &&
+            !paintWave2Row(canvas, size, style, pct, frac, palette) &&
+            !paintWave3Row(canvas, size, style, pct, frac, palette) &&
+            !paintWave4Row(canvas, size, style, pct, frac, palette) &&
+            !paintWave5Row(canvas, size, style, pct, frac, palette) &&
+            !paintWave6Row(canvas, size, style, pct, frac, palette) &&
+            !paintWave7Row(canvas, size, style, pct, frac, palette)) {
+          paintWave8Row(canvas, size, style, pct, frac, palette);
         }
         break;
     }
@@ -911,18 +921,20 @@ class _RowBarPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _RowBarPainter old) =>
-      old.style != style || old.pct != pct || old.palette != palette;
+      old.style != style || old.pct != pct || old.frac != frac || old.palette != palette;
 }
 
 class _CustomSideGauge extends StatelessWidget {
   final String style;
   final MetricSpec metric;
+  final double fraction;
   final AgPalette palette;
   final bool compact;
 
   const _CustomSideGauge({
     required this.style,
     required this.metric,
+    required this.fraction,
     required this.palette,
     required this.compact,
   });
@@ -938,7 +950,7 @@ class _CustomSideGauge extends StatelessWidget {
           width: w,
           height: h,
           child: CustomPaint(
-            painter: _SideGaugePainter(style: style, pct: metric.pct, palette: palette, compact: compact),
+            painter: _SideGaugePainter(style: style, pct: metric.pct, frac: fraction, palette: palette, compact: compact),
           ),
         ),
         const SizedBox(height: 2),
@@ -953,12 +965,14 @@ class _CustomSideGauge extends StatelessWidget {
 class _SideGaugePainter extends CustomPainter {
   final String style;
   final double? pct;
+  final double frac;
   final AgPalette palette;
   final bool compact;
 
   _SideGaugePainter({
     required this.style,
     required this.pct,
+    required this.frac,
     required this.palette,
     required this.compact,
   });
@@ -970,7 +984,6 @@ class _SideGaugePainter extends CustomPainter {
     final cx = w / 2;
     final cy = h / 2;
     final r = math.min(w, h) * 0.42;
-    final frac = _clampFrac(pct);
     final col = palette.quotaColor(pct);
     final trackPaint = Paint()..color = palette.track;
     final colPaint = Paint()..color = col;
@@ -1339,6 +1352,13 @@ class _SideGaugePainter extends CustomPainter {
         final bh = compact ? 22.0 : 28.0;
         final rr = RRect.fromRectAndRadius(Rect.fromCenter(center: Offset(cx, cy), width: bw, height: bh), const Radius.circular(7));
         canvas.drawRRect(rr, pct == null ? trackPaint : colPaint);
+        if (frac > 0) {
+          final base = Offset(rr.left + 6, rr.bottom - 2.5);
+          canvas.drawLine(base, base.translate((bw - 12) * frac, 0), Paint()
+            ..color = _contrastFg(col)
+            ..strokeWidth = 1.5
+            ..strokeCap = StrokeCap.round);
+        }
         _drawText(canvas, valTxt, Offset(cx, cy), compact ? 10.2 : 12.2, pct == null ? palette.fgMuted : _contrastFg(col));
         break;
       case 'numeric_mono':
@@ -1363,9 +1383,14 @@ class _SideGaugePainter extends CustomPainter {
         _drawText(canvas, valTxt, Offset(cx, cy), valFs - 0.3, valFg);
         break;
       default:
-        if (!paintWave1Side(canvas, size, style, pct, palette, compact) &&
-            !paintWave2Side(canvas, size, style, pct, palette, compact)) {
-          paintWave3Side(canvas, size, style, pct, palette, compact);
+        if (!paintWave1Side(canvas, size, style, pct, frac, palette, compact) &&
+            !paintWave2Side(canvas, size, style, pct, frac, palette, compact) &&
+            !paintWave3Side(canvas, size, style, pct, frac, palette, compact) &&
+            !paintWave4Side(canvas, size, style, pct, frac, palette, compact) &&
+            !paintWave5Side(canvas, size, style, pct, frac, palette, compact) &&
+            !paintWave6Side(canvas, size, style, pct, frac, palette, compact) &&
+            !paintWave7Side(canvas, size, style, pct, frac, palette, compact)) {
+          paintWave8Side(canvas, size, style, pct, frac, palette, compact);
         }
         break;
     }
@@ -1397,5 +1422,5 @@ class _SideGaugePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _SideGaugePainter old) =>
-      old.style != style || old.pct != pct || old.palette != palette || old.compact != compact;
+      old.style != style || old.pct != pct || old.frac != frac || old.palette != palette || old.compact != compact;
 }

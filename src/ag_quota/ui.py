@@ -2015,11 +2015,17 @@ class MainDashboardWindow(Gtk.Window):
         card_app.pack_start(Gtk.Label(label=f"Repositorio oficial: github.com/{repo_str}", xalign=0), False, False, 0)
         card_app.pack_start(Gtk.Label(label="Protocolo: API Cloud Code somente leitura (zero geracao ou wakeup)", xalign=0), False, False, 0)
         card_app.pack_start(Gtk.Label(label="Tokens salvos localmente com chmod 600. Zero segredos no repositorio.", xalign=0), False, False, 0)
+        gpu = Path(__file__).resolve().parents[2] / "gpu" / "ag_quota_monitor"
+        if gpu.is_file():
+            open_gpu = Gtk.Button(label="Abrir painel Liquid Glass • 500 medidores")
+            open_gpu.get_style_context().add_class("ag-btn-primary")
+            open_gpu.connect("clicked", lambda _: subprocess.Popen([str(gpu)], start_new_session=True))
+            card_app.pack_start(open_gpu, False, False, 0)
         wrap.pack_start(card_app, False, False, 0)
 
         card_ota = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
         card_ota.get_style_context().add_class("ag-settings-card")
-        ot = Gtk.Label(label="Atualizacoes OTA (GitHub Releases)", xalign=0)
+        ot = Gtk.Label(label="Atualizações do Linux • painel GPU e gerenciador GTK (GitHub Releases)", xalign=0)
         ot.get_style_context().add_class("ag-section-title")
         card_ota.pack_start(ot, False, False, 0)
 

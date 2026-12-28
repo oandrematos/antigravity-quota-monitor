@@ -1,4 +1,6 @@
 import 'dart:convert';
+import 'dart:io';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/quota_models.dart';
@@ -13,6 +15,12 @@ class SyncConfig {
   final int refreshSeconds;
   final List<String> favoriteStyles;
   final List<String> recentStyles;
+  final String glassMode; // 'auto' | 't0' | 't1' | 't2'
+  final bool reduceTransparency;
+  static const motionModes = ['system', 'full', 'reduced'];
+  final String motionMode;
+  final bool randomUniqueCharts;
+  final int randomChartsSeed;
 
   const SyncConfig({
     this.url = '',
@@ -24,6 +32,11 @@ class SyncConfig {
     this.refreshSeconds = 300,
     this.favoriteStyles = const ['circular', 'segmented', 'altimeter', 'saturn_ring'],
     this.recentStyles = const [],
+    this.glassMode = 'auto',
+    this.reduceTransparency = false,
+    this.motionMode = 'system',
+    this.randomUniqueCharts = false,
+    this.randomChartsSeed = 0,
   });
 
   SyncConfig copyWith({
@@ -36,6 +49,11 @@ class SyncConfig {
     int? refreshSeconds,
     List<String>? favoriteStyles,
     List<String>? recentStyles,
+    String? glassMode,
+    bool? reduceTransparency,
+    String? motionMode,
+    bool? randomUniqueCharts,
+    int? randomChartsSeed,
   }) {
     return SyncConfig(
       url: url ?? this.url,
@@ -47,6 +65,11 @@ class SyncConfig {
       refreshSeconds: refreshSeconds ?? this.refreshSeconds,
       favoriteStyles: favoriteStyles ?? this.favoriteStyles,
       recentStyles: recentStyles ?? this.recentStyles,
+      glassMode: glassMode ?? this.glassMode,
+      reduceTransparency: reduceTransparency ?? this.reduceTransparency,
+      motionMode: motionMode ?? this.motionMode,
+      randomUniqueCharts: randomUniqueCharts ?? this.randomUniqueCharts,
+      randomChartsSeed: randomChartsSeed ?? this.randomChartsSeed,
     );
   }
 }
@@ -76,6 +99,11 @@ class SyncService {
   static const _kInterval = 'refresh_seconds';
   static const _kFavs = 'favorite_chart_styles';
   static const _kRecents = 'recent_chart_styles';
+  static const _kGlassMode = 'liquid_glass_mode';
+  static const _kReduceTransparency = 'liquid_glass_reduce_transparency';
+  static const _kMotion = 'motion_mode';
+  static const _kRandomUnique = 'random_unique_charts';
+  static const _kRandomSeed = 'random_charts_seed';
   static const _kCacheJson = 'cached_quotas_json';
   static const _kCacheEtag = 'cached_quotas_etag';
   static const _kCacheAtMs = 'cached_quotas_at_ms';
@@ -83,19 +111,43 @@ class SyncService {
 
   Future<SyncConfig> loadConfig() async {
     final prefs = await SharedPreferences.getInstance();
-    final savedUrl = prefs.getString(_kUrl) ?? '';
-    final savedTok = prefs.getString(_kToken) ?? '';
+    var savedUrl = prefs.getString(_kUrl) ?? '';
+    var savedTok = prefs.getString(_kToken) ?? '';
+    var savedTheme = prefs.getString(_kTheme) ?? 'antigravity-slate';
+    var savedMode = prefs.getString(_kMode) ?? 'system';
+    var savedChart = prefs.getString(_kChart) ?? 'circular';
+    // No Linux desktop, reutiliza automaticamente a config local do daemon (sem expor tokens).
+    if (!kIsWeb && Platform.isLinux && (savedUrl.isEmpty || savedTok.isEmpty)) {
+      try {
+        final home = Platform.environment['HOME'] ?? '';
+        final f = File('$home/.config/antigravity-quota-monitor/settings.json');
+        if (await f.exists()) {
+          final m = jsonDecode(await f.readAsString()) as Map<String, dynamic>;
+          if (savedUrl.isEmpty && m['sync_url'] is String) savedUrl = (m['sync_url'] as String).trim();
+          if (savedTok.isEmpty && m['sync_read_token'] is String) savedTok = (m['sync_read_token'] as String).trim();
+          if (prefs.getString(_kTheme) == null && m['theme_id'] is String) savedTheme = m['theme_id'] as String;
+          if (prefs.getString(_kMode) == null && m['appearance_mode'] is String) savedMode = m['appearance_mode'] as String;
+          if (prefs.getString(_kChart) == null && m['window_chart_style'] is String) savedChart = m['window_chart_style'] as String;
+        }
+      } catch (_) {}
+    }
+    final motion = prefs.getString(_kMotion);
     final savedInterval = prefs.getInt(_kInterval) ?? 300;
     return SyncConfig(
       url: savedUrl.isNotEmpty ? savedUrl : _kDefaultUrl,
       readToken: savedTok.isNotEmpty ? savedTok : _kDefaultReadToken,
-      chartStyle: prefs.getString(_kChart) ?? 'circular',
+      chartStyle: savedChart,
       sortBy: prefs.getString(_kSort) ?? 'reset_weekly',
-      themeId: prefs.getString(_kTheme) ?? 'antigravity-slate',
-      appearanceMode: prefs.getString(_kMode) ?? 'system',
+      themeId: savedTheme,
+      appearanceMode: savedMode,
       refreshSeconds: savedInterval < 300 ? 300 : savedInterval,
       favoriteStyles: prefs.getStringList(_kFavs) ?? const ['circular', 'segmented', 'altimeter', 'saturn_ring'],
       recentStyles: prefs.getStringList(_kRecents) ?? const [],
+      glassMode: prefs.getString(_kGlassMode) ?? 'auto',
+      reduceTransparency: prefs.getBool(_kReduceTransparency) ?? false,
+      motionMode: SyncConfig.motionModes.contains(motion) ? motion! : 'system',
+      randomUniqueCharts: prefs.getBool(_kRandomUnique) ?? false,
+      randomChartsSeed: prefs.getInt(_kRandomSeed) ?? 0,
     );
   }
 
@@ -110,17 +162,31 @@ class SyncService {
     await prefs.setInt(_kInterval, cfg.refreshSeconds.clamp(300, 1800));
     await prefs.setStringList(_kFavs, cfg.favoriteStyles);
     await prefs.setStringList(_kRecents, cfg.recentStyles.take(6).toList());
+    await prefs.setString(_kGlassMode, cfg.glassMode);
+    await prefs.setBool(_kReduceTransparency, cfg.reduceTransparency);
+    await prefs.setString(_kMotion, cfg.motionMode);
+    await prefs.setBool(_kRandomUnique, cfg.randomUniqueCharts);
+    await prefs.setInt(_kRandomSeed, cfg.randomChartsSeed);
   }
 
   Future<QuotaSnapshot?> loadCachedSnapshot() async {
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getString(_kCacheJson);
-    if (raw == null || raw.isEmpty) return null;
-    try {
-      return QuotaSnapshot.fromJson(jsonDecode(raw) as Map<String, dynamic>);
-    } catch (_) {
-      return null;
+    if (raw != null && raw.isNotEmpty) {
+      try {
+        return QuotaSnapshot.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+      } catch (_) {}
     }
+    if (!kIsWeb && Platform.isLinux) {
+      try {
+        final home = Platform.environment['HOME'] ?? '';
+        final f = File('$home/.local/share/antigravity-quota-monitor/quotas.json');
+        if (await f.exists()) {
+          return QuotaSnapshot.fromJson(jsonDecode(await f.readAsString()) as Map<String, dynamic>);
+        }
+      } catch (_) {}
+    }
+    return null;
   }
 
   Future<int> loadCachedAtMs() async {

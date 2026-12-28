@@ -1,7 +1,7 @@
 name: ag_quota_monitor
 description: "Monitor de cotas Antigravity e ChatGPT/Codex (Windows + Android) sincronizado via Cloudflare Worker + cofre E2EE."
 publish_to: 'none'
-version: 2.0.0+10
+version: 2.5.1+17
 
 environment:
   sdk: '>=3.4.0 <4.0.0'
@@ -13,6 +13,8 @@ dependencies:
   shared_preferences: ^2.3.3
   cryptography: ^2.7.0
   pointycastle: ^3.9.1
+  liquid_glass_widgets: ^1.35.0
+  cupertino_icons: ^1.0.8
 
 dev_dependencies:
   flutter_test:

@@ -4,11 +4,10 @@ import '../theme/ag_themes.dart';
 import 'charts_common.dart';
 
 /// Onda 2 (50 estilos): energy (13), retro (13), nature (12), science (12).
-bool paintWave2Row(Canvas c, Size sz, String style, double? pct, AgPalette p) {
+bool paintWave2Row(Canvas c, Size sz, String style, double? pct, double f, AgPalette p) {
   final w = sz.width;
   final h = sz.height;
   final cy = h / 2;
-  final f = clampFrac(pct);
   final col = p.quotaColor(pct);
   final tp = Paint()..color = p.track;
   final cp = Paint()..color = col;
@@ -287,8 +286,9 @@ bool paintWave2Row(Canvas c, Size sz, String style, double? pct, AgPalette p) {
       for (var i = 0; i < n - 1; i++) {
         c.drawLine(pts[i], pts[i + 1], strokeP((pct != null && i + 1 < lit) ? col : p.track, 1.4));
       }
+      final inactive = Paint()..color = p.fgMuted.withValues(alpha: 0.4);
       for (var i = 0; i < n; i++) {
-        c.drawCircle(pts[i], 2.8, (pct != null && i < lit) ? cp : Paint()..color = p.fgMuted.withValues(alpha: 0.4));
+        c.drawCircle(pts[i], 2.8, (pct != null && i < lit) ? cp : inactive);
       }
       return true;
     case 'micro_slide':
@@ -305,13 +305,12 @@ bool paintWave2Row(Canvas c, Size sz, String style, double? pct, AgPalette p) {
   return false;
 }
 
-bool paintWave2Side(Canvas c, Size sz, String style, double? pct, AgPalette p, bool compact) {
+bool paintWave2Side(Canvas c, Size sz, String style, double? pct, double f, AgPalette p, bool compact) {
   final w = sz.width;
   final h = sz.height;
   final cx = w / 2;
   final cy = h / 2;
   final r = math.min(w, h) * 0.42;
-  final f = clampFrac(pct);
   final col = p.quotaColor(pct);
   final tp = Paint()..color = p.track;
   final cp = Paint()..color = col;
@@ -438,6 +437,7 @@ bool paintWave2Side(Canvas c, Size sz, String style, double? pct, AgPalette p, b
       drawRRectFill(c, x0, top, bw, bot - top - 3, bw * 0.34, Paint()..color = p.track.withValues(alpha: 0.6));
       drawRRectStroke(c, x0, top, bw, bot - top - 3, bw * 0.34, strokeP(pct == null ? p.fgSec : col, 1.2));
       drawRRectFill(c, x0 + 2, bot - 4, bw - 4, 4, 1, Paint()..color = p.fgMuted);
+      if (f > 0) drawRRectFill(c, x0 + 2, bot - 4, (bw - 4) * f, 4, 1, cp);
       drawGaugeText(c, valTxt, Offset(cx, (top + bot - 3) / 2), compact ? 8.2 : 10.6, pct == null ? p.fgMuted : col);
       return true;
     case 'floppy_disk':
@@ -472,10 +472,11 @@ bool paintWave2Side(Canvas c, Size sz, String style, double? pct, AgPalette p, b
       final lit = pct == null ? 0 : (f * cols * rows).round();
       final gw = (bw - 6) / cols;
       final gh = (bh - 5) / rows;
+      final inactive = Paint()..color = p.bgCard;
       for (var idx = 0; idx < cols * rows; idx++) {
         final ci = idx ~/ rows;
         final ri = idx % rows;
-        c.drawRect(Rect.fromLTWH(x0 + 3 + ci * gw + 0.6, top + 2.5 + ri * gh + 0.6, gw - 1.4, gh - 1.4), (pct != null && idx < lit) ? cp : Paint()..color = p.bgCard);
+        c.drawRect(Rect.fromLTWH(x0 + 3 + ci * gw + 0.6, top + 2.5 + ri * gh + 0.6, gw - 1.4, gh - 1.4), (pct != null && idx < lit) ? cp : inactive);
       }
       return true;
     case 'vfd_bar_dual':

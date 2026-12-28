@@ -4,11 +4,10 @@ import '../theme/ag_themes.dart';
 import 'charts_common.dart';
 
 /// Onda 1 (51 estilos): aviation (13), automotive (12), time (13), rpg (13).
-bool paintWave1Row(Canvas c, Size sz, String style, double? pct, AgPalette p) {
+bool paintWave1Row(Canvas c, Size sz, String style, double? pct, double f, AgPalette p) {
   final w = sz.width;
   final h = sz.height;
   final cy = h / 2;
-  final f = clampFrac(pct);
   final col = p.quotaColor(pct);
   final tp = Paint()..color = p.track;
   final cp = Paint()..color = col;
@@ -317,13 +316,12 @@ bool paintWave1Row(Canvas c, Size sz, String style, double? pct, AgPalette p) {
   return false;
 }
 
-bool paintWave1Side(Canvas c, Size sz, String style, double? pct, AgPalette p, bool compact) {
+bool paintWave1Side(Canvas c, Size sz, String style, double? pct, double f, AgPalette p, bool compact) {
   final w = sz.width;
   final h = sz.height;
   final cx = w / 2;
   final cy = h / 2;
   final r = math.min(w, h) * 0.42;
-  final f = clampFrac(pct);
   final col = p.quotaColor(pct);
   final tp = Paint()..color = p.track;
   final cp = Paint()..color = col;
@@ -345,7 +343,7 @@ bool paintWave1Side(Canvas c, Size sz, String style, double? pct, AgPalette p, b
       if (pct != null) {
         final aT = -math.pi / 2 + 2 * math.pi * f;
         c.drawLine(Offset(cx, cy), Offset(cx + pr * 0.52 * math.cos(aT), cy + pr * 0.52 * math.sin(aT)), strokeP(col, compact ? 2.2 : 3.0));
-        final aO = -math.pi / 2 + 2 * math.pi * ((pct % 10) / 10);
+        final aO = -math.pi / 2 + 2 * math.pi * ((f * 10) % 1);
         c.drawLine(Offset(cx, cy), Offset(cx + pr * 0.78 * math.cos(aO), cy + pr * 0.78 * math.sin(aO)), strokeP(p.fg, 1.2));
       }
       c.drawCircle(Offset(cx, cy), 1.8, Paint()..color = p.fg);
@@ -587,10 +585,11 @@ bool paintWave1Side(Canvas c, Size sz, String style, double? pct, AgPalette p, b
       final gw = (bw - 4) / cols;
       final gh = (bh - (compact ? 7.0 : 8.5) - 2) / rows;
       final gy0 = top + (compact ? 6.5 : 8.0);
+      final inactive = Paint()..color = p.bgCard.withValues(alpha: 0.65);
       for (var idx = 0; idx < cols * rows; idx++) {
         final ri = idx ~/ cols;
         final ci = idx % cols;
-        c.drawRect(Rect.fromLTWH(x0 + 2 + ci * gw + 0.5, gy0 + ri * gh + 0.5, gw - 1, gh - 1), (pct != null && idx < lit) ? cp : Paint()..color = p.bgCard.withValues(alpha: 0.65));
+        c.drawRect(Rect.fromLTWH(x0 + 2 + ci * gw + 0.5, gy0 + ri * gh + 0.5, gw - 1, gh - 1), (pct != null && idx < lit) ? cp : inactive);
       }
       return true;
     case 'metronome':
@@ -635,9 +634,10 @@ bool paintWave1Side(Canvas c, Size sz, String style, double? pct, AgPalette p, b
       final pr = r * 0.86;
       c.drawCircle(Offset(cx, cy2), pr, tp);
       final lit = pct == null ? 0 : (f * 5).round();
+      final inactive = Paint()..color = p.bgCard;
       for (var i = 0; i < 5; i++) {
         final a = -math.pi / 2 + i * 2 * math.pi / 5;
-        c.drawCircle(Offset(cx + pr * 0.54 * math.cos(a), cy2 + pr * 0.54 * math.sin(a)), pr * 0.24, (pct != null && i < lit) ? cp : Paint()..color = p.bgCard);
+        c.drawCircle(Offset(cx + pr * 0.54 * math.cos(a), cy2 + pr * 0.54 * math.sin(a)), pr * 0.24, (pct != null && i < lit) ? cp : inactive);
       }
       c.drawCircle(Offset(cx, cy2), pr * 0.16, Paint()..color = p.fg);
       return true;
